@@ -1,0 +1,127 @@
+"use client";
+
+import JSZip from "jszip";
+import { getPdfJs } from "@/lib/processors/pdf/pdfjs";
+import {
+  canvasToBlob,
+  disposeCanvas,
+} from "@/lib/processors/shared/canvas";
+import { ProcessingError } from "@/lib/processors/shared/errors";
+import {
+  buildOutputFilename,
+  readFileAsBytes,
+  sanitizeBaseName,
+} from "@/lib/processors/shared/files";
+import type { ProcessingResult } from "@/types/file-tool";
+
+export interface PdfToJpgOptions {
+  readonly scale: number;
+  readonly quality: number;
+}
+
+/**
+ * Render all pages of a browser PDF File into JPG images (or a ZIP archive for multi-page PDFs).
+ */
+export async function pdfFileToJpg(
+  file: File,
+  options: PdfToJpgOptions
+): Promise<ProcessingResult> {
+  const bytes = await readFileAsBytes(file);
+  const pdfjs = await getPdfJs();
+
+  const scale = Math.min(3, Math.max(0.5, options.scale));
+  const quality = Math.min(1, Math.max(0.1, options.quality));
+
+  const loadingTask = pdfjs.getDocument({ data: bytes });
+  let pdfDocument: Awaited<typeof loadingTask.promise>;
+  try {
+    pdfDocument = await loadingTask.promise;
+  } catch (error) {
+    await loadingTask.destroy().catch(() => {});
+    const message = error instanceof Error ? error.message : "";
+    if (message.toLowerCase().includes("password")) {
+      throw new ProcessingError(
+        `"${file.name}" is password-protected and cannot be rendered.`
+      );
+    }
+    throw new ProcessingError(
+      `"${file.name}" could not be rendered as a valid PDF.`
+    );
+  }
+
+  const totalPages = pdfDocument.numPages;
+  const baseName = sanitizeBaseName(file.name);
+
+  try {
+    if (totalPages === 0) {
+      throw new ProcessingError("This PDF contains no pages to convert.");
+    }
+    if (totalPages === 1) {
+      const page = await pdfDocument.getPage(1);
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        disposeCanvas(canvas);
+        throw new ProcessingError("Canvas 2D context is unavailable.");
+      }
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvas, viewport }).promise;
+      const jpgBlob = await canvasToBlob(canvas, "image/jpeg", quality);
+      disposeCanvas(canvas);
+      page.cleanup();
+
+      return {
+        blob: jpgBlob,
+        filename: buildOutputFilename(file.name, "page-1", "jpg"),
+      };
+    }
+
+    const zip = new JSZip();
+
+    for (let pageNum = 1; pageNum <= totalPages; pageNum += 1) {
+      const page = await pdfDocument.getPage(pageNum);
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        disposeCanvas(canvas);
+        throw new ProcessingError("Canvas 2D context is unavailable.");
+      }
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvas, viewport }).promise;
+      const jpgBlob = await canvasToBlob(canvas, "image/jpeg", quality);
+      disposeCanvas(canvas);
+      page.cleanup();
+
+      const jpgBuffer = await jpgBlob.arrayBuffer();
+      zip.file(`${baseName}-page-${pageNum}.jpg`, jpgBuffer);
+    }
+
+    const zipBlob = await zip.generateAsync({ type: "blob" });
+    if (zipBlob.size === 0) {
+      throw new ProcessingError("Generated ZIP archive was empty.");
+    }
+
+    return {
+      blob: zipBlob,
+      filename: buildOutputFilename(file.name, "jpg-pages", "zip"),
+    };
+  } finally {
+    await pdfDocument.cleanup().catch(() => {});
+    await loadingTask.destroy().catch(() => {});
+  }
+}
+

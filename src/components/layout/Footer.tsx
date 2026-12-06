@@ -1,0 +1,107 @@
+import Link from "next/link";
+import { Logo } from "@/components/shared/Logo";
+import { siteConfig } from "@/config/site";
+
+interface FooterItem {
+  readonly label: string;
+  readonly href?: string;
+}
+
+interface FooterColumn {
+  readonly title: string;
+  readonly items: readonly FooterItem[];
+}
+
+const footerColumns: readonly FooterColumn[] = [
+  {
+    title: "PDF Tools",
+    items: [
+      { label: "Merge PDF" },
+      { label: "Split PDF" },
+      { label: "Rotate PDF" },
+      { label: "PDF to JPG" },
+    ],
+  },
+  {
+    title: "Image Tools",
+    items: [
+      { label: "Resize Image to KB" },
+      { label: "JPG to PDF" },
+      { label: "Image Converter" },
+    ],
+  },
+  {
+    title: "Smart Tools",
+    items: [
+      { label: "Photo & Signature Maker" },
+      { label: "ID Card Combiner" },
+      { label: "Passport Photo Sheet" },
+    ],
+  },
+  {
+    title: "Company",
+    items: [
+      { label: "About", href: "/#about" },
+      { label: "Privacy Policy" },
+      { label: "Terms of Service" },
+    ],
+  },
+];
+
+/**
+ * Global responsive footer with brand summary, tool category columns, and copyright.
+ */
+export function Footer() {
+  const currentYear = new Date().getFullYear();
+
+  return (
+    <footer className="border-t border-border bg-card text-card-foreground">
+      <div className="container-app py-12">
+        <div className="grid gap-10 lg:grid-cols-12">
+          <div className="space-y-4 lg:col-span-4">
+            <Logo />
+            <p className="text-muted-desc max-w-sm">
+              {siteConfig.footerDescription}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-8 sm:grid-cols-4 lg:col-span-8">
+            {footerColumns.map((column) => (
+              <div key={column.title} className="space-y-3">
+                <h2 className="text-sm font-semibold tracking-tight text-foreground">
+                  {column.title}
+                </h2>
+                <ul className="space-y-2.5 text-sm">
+                  {column.items.map((item) => (
+                    <li key={item.label}>
+                      {item.href ? (
+                        <Link
+                          href={item.href}
+                          className="text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {item.label}
+                        </Link>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          {item.label}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
+          <p>
+            &copy; {currentYear} {siteConfig.name}. All rights reserved.
+          </p>
+          <p>100% client-side processing — files stay on your device.</p>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
