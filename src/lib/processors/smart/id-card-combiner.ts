@@ -1,30 +1,122 @@
 "use client";
 
-import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { jsPDF } from "jspdf";
 import {
   canvasToBlob,
   decodeImageFile,
   disposeCanvas,
 } from "@/lib/processors/shared/canvas";
 import { ProcessingError } from "@/lib/processors/shared/errors";
-import { savePdfBlob } from "@/lib/processors/shared/pdf";
 import type { ProcessingResult } from "@/types/file-tool";
 
 export type IdCardArrangement = "vertical" | "horizontal";
+export type IdCardPageOrientation = "portrait" | "landscape";
 
 export interface IdCardCombinerOptions {
   readonly frontFile: File;
   readonly backFile: File;
+  readonly orientation: IdCardPageOrientation;
   readonly arrangement: IdCardArrangement;
-  readonly marginPt: number;
-  readonly spacingPt: number;
+  readonly cardWidthMm: number;
+  readonly spacingMm: number;
   readonly showLabels: boolean;
 }
 
-const A4_WIDTH_PT = 595.28;
-const A4_HEIGHT_PT = 841.89;
+export interface IdCardPlacementPlan {
+  readonly pageWidthMm: number;
+  readonly pageHeightMm: number;
+  readonly frontRect: { x: number; y: number; w: number; h: number };
+  readonly backRect: { x: number; y: number; w: number; h: number };
+}
 
-async function fileToJpgBytes(file: File): Promise<Uint8Array> {
+/**
+ * Compute proportional, centered A4 placement rectangles (in mm) for front and back ID cards.
+ */
+export function computeIdCardPlacement(params: {
+  frontAspect: number; // height / width
+  backAspect: number; // height / width
+  orientation: IdCardPageOrientation;
+  arrangement: IdCardArrangement;
+  cardWidthMm: number;
+  spacingMm: number;
+  showLabels: boolean;
+}): IdCardPlacementPlan {
+  const pageWidthMm = params.orientation === "landscape" ? 297 : 210;
+  const pageHeightMm = params.orientation === "landscape" ? 210 : 297;
+  const marginMm = 12;
+  const labelHeightMm = params.showLabels ? 6 : 0;
+  const spacingMm = Math.min(40, Math.max(2, params.spacingMm));
+
+  const usableW = pageWidthMm - marginMm * 2;
+  const usableH = pageHeightMm - marginMm * 2;
+
+  let cardW = Math.min(usableW, Math.max(40, params.cardWidthMm));
+
+  if (params.arrangement === "horizontal") {
+    const maxWForTwo = (usableW - spacingMm) / 2;
+    cardW = Math.min(cardW, maxWForTwo);
+
+    let frontH = cardW * params.frontAspect;
+    let backH = cardW * params.backAspect;
+    const maxSingleH = usableH - labelHeightMm;
+
+    if (Math.max(frontH, backH) > maxSingleH) {
+      const scale = maxSingleH / Math.max(frontH, backH);
+      cardW *= scale;
+      frontH *= scale;
+      backH *= scale;
+    }
+
+    const totalW = cardW * 2 + spacingMm;
+    const maxH = Math.max(frontH, backH) + labelHeightMm;
+    const startX = (pageWidthMm - totalW) / 2;
+    const startY = (pageHeightMm - maxH) / 2 + labelHeightMm;
+
+    return {
+      pageWidthMm,
+      pageHeightMm,
+      frontRect: { x: startX, y: startY, w: cardW, h: frontH },
+      backRect: {
+        x: startX + cardW + spacingMm,
+        y: startY,
+        w: cardW,
+        h: backH,
+      },
+    };
+  }
+
+  // Vertical arrangement
+  let frontH = cardW * params.frontAspect;
+  let backH = cardW * params.backAspect;
+  const totalHeightNeeded =
+    frontH + backH + spacingMm + labelHeightMm * 2;
+
+  if (totalHeightNeeded > usableH) {
+    const availCardsH = Math.max(20, usableH - spacingMm - labelHeightMm * 2);
+    const scale = availCardsH / (frontH + backH);
+    cardW *= scale;
+    frontH *= scale;
+    backH *= scale;
+  }
+
+  const finalTotalH = frontH + backH + spacingMm + labelHeightMm * 2;
+  const startX = (pageWidthMm - cardW) / 2;
+  const topY = (pageHeightMm - finalTotalH) / 2;
+
+  const frontY = topY + labelHeightMm;
+  const backY = frontY + frontH + spacingMm + labelHeightMm;
+
+  return {
+    pageWidthMm,
+    pageHeightMm,
+    frontRect: { x: startX, y: frontY, w: cardW, h: frontH },
+    backRect: { x: startX, y: backY, w: cardW, h: backH },
+  };
+}
+
+async function fileToJpegDataUrl(
+  file: File
+): Promise<{ dataUrl: string; width: number; height: number }> {
   const decoded = await decodeImageFile(file);
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, decoded.width);
@@ -39,7 +131,16 @@ async function fileToJpgBytes(file: File): Promise<Uint8Array> {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(decoded.source, 0, 0, canvas.width, canvas.height);
     const blob = await canvasToBlob(canvas, "image/jpeg", 0.94);
-    return new Uint8Array(await blob.arrayBuffer());
+
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () =>
+        reject(new ProcessingError("Failed to encode image for PDF."));
+      reader.readAsDataURL(blob);
+    });
+
+    return { dataUrl, width: canvas.width, height: canvas.height };
   } finally {
     disposeCanvas(canvas);
     decoded.release();
@@ -47,7 +148,7 @@ async function fileToJpgBytes(file: File): Promise<Uint8Array> {
 }
 
 /**
- * Arrange front and back ID card images onto a single A4 PDF page while preserving aspect ratios.
+ * Arrange front and back ID card images onto a centered A4 PDF using jsPDF while preserving aspect ratio.
  */
 export async function combineIdCardToPdf(
   options: IdCardCombinerOptions
@@ -58,97 +159,69 @@ export async function combineIdCardToPdf(
     );
   }
 
-  const margin = Math.min(100, Math.max(12, options.marginPt));
-  const spacing = Math.min(100, Math.max(8, options.spacingPt));
-  const labelHeight = options.showLabels ? 18 : 0;
-
-  const [frontBytes, backBytes] = await Promise.all([
-    fileToJpgBytes(options.frontFile),
-    fileToJpgBytes(options.backFile),
+  const [frontImg, backImg] = await Promise.all([
+    fileToJpegDataUrl(options.frontFile),
+    fileToJpegDataUrl(options.backFile),
   ]);
 
-  const doc = await PDFDocument.create();
-  const page = doc.addPage([A4_WIDTH_PT, A4_HEIGHT_PT]);
-  const font = await doc.embedFont(StandardFonts.HelveticaBold);
+  const plan = computeIdCardPlacement({
+    frontAspect: frontImg.height / frontImg.width,
+    backAspect: backImg.height / backImg.width,
+    orientation: options.orientation,
+    arrangement: options.arrangement,
+    cardWidthMm: options.cardWidthMm,
+    spacingMm: options.spacingMm,
+    showLabels: options.showLabels,
+  });
 
-  const frontImg = await doc.embedJpg(frontBytes);
-  const backImg = await doc.embedJpg(backBytes);
+  const doc = new jsPDF({
+    orientation: options.orientation,
+    unit: "mm",
+    format: "a4",
+  });
 
-  const contentW = A4_WIDTH_PT - margin * 2;
-  const contentH = A4_HEIGHT_PT - margin * 2;
-
-  if (options.arrangement === "vertical") {
-    const slotW = contentW;
-    const slotH = Math.max(40, (contentH - spacing - labelHeight * 2) / 2);
-
-    const drawCentered = (
-      img: typeof frontImg,
-      slotTopY: number,
-      label: string
-    ) => {
-      const scale = Math.min(slotW / img.width, slotH / img.height);
-      const drawW = img.width * scale;
-      const drawH = img.height * scale;
-      const x = (A4_WIDTH_PT - drawW) / 2;
-      const y = slotTopY - labelHeight - drawH;
-
-      if (options.showLabels) {
-        const labelW = font.widthOfTextAtSize(label, 10);
-        page.drawText(label, {
-          x: (A4_WIDTH_PT - labelW) / 2,
-          y: slotTopY - 12,
-          size: 10,
-          font,
-          color: rgb(0.28, 0.33, 0.41),
-        });
-      }
-
-      page.drawImage(img, { x, y, width: drawW, height: drawH });
-    };
-
-    const topSlotY = A4_HEIGHT_PT - margin;
-    const bottomSlotY = topSlotY - slotH - labelHeight - spacing;
-
-    drawCentered(frontImg, topSlotY, "FRONT");
-    drawCentered(backImg, bottomSlotY, "BACK");
-  } else {
-    const slotW = Math.max(40, (contentW - spacing) / 2);
-    const slotH = Math.max(40, contentH - labelHeight);
-
-    const drawSide = (
-      img: typeof frontImg,
-      slotX: number,
-      label: string
-    ) => {
-      const scale = Math.min(slotW / img.width, slotH / img.height);
-      const drawW = img.width * scale;
-      const drawH = img.height * scale;
-      const x = slotX + (slotW - drawW) / 2;
-      const topY = A4_HEIGHT_PT - margin - labelHeight;
-      const y = topY - drawH;
-
-      if (options.showLabels) {
-        const labelW = font.widthOfTextAtSize(label, 10);
-        page.drawText(label, {
-          x: slotX + (slotW - labelW) / 2,
-          y: A4_HEIGHT_PT - margin - 12,
-          size: 10,
-          font,
-          color: rgb(0.28, 0.33, 0.41),
-        });
-      }
-
-      page.drawImage(img, { x, y, width: drawW, height: drawH });
-    };
-
-    drawSide(frontImg, margin, "FRONT");
-    drawSide(backImg, margin + slotW + spacing, "BACK");
+  if (options.showLabels) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(71, 85, 105);
+    doc.text(
+      "FRONT",
+      plan.frontRect.x + plan.frontRect.w / 2,
+      plan.frontRect.y - 2,
+      { align: "center" }
+    );
+    doc.text(
+      "BACK",
+      plan.backRect.x + plan.backRect.w / 2,
+      plan.backRect.y - 2,
+      { align: "center" }
+    );
   }
 
-  const blob = await savePdfBlob(doc);
+  doc.addImage(
+    frontImg.dataUrl,
+    "JPEG",
+    plan.frontRect.x,
+    plan.frontRect.y,
+    plan.frontRect.w,
+    plan.frontRect.h
+  );
+  doc.addImage(
+    backImg.dataUrl,
+    "JPEG",
+    plan.backRect.x,
+    plan.backRect.y,
+    plan.backRect.w,
+    plan.backRect.h
+  );
+
+  const pdfBlob = doc.output("blob");
+  if (!(pdfBlob instanceof Blob) || pdfBlob.size === 0) {
+    throw new ProcessingError("Generated A4 PDF was empty.");
+  }
+
   return {
-    blob,
-    filename: "pdfnova-id-card-a4.pdf",
+    blob: pdfBlob,
+    filename: `pdfnova-id-card-a4-${options.orientation}.pdf`,
   };
 }
-

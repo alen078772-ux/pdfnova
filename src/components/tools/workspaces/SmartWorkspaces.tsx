@@ -18,14 +18,19 @@ import { formatFileSize } from "@/lib/processors/shared/files";
 import {
   compressPdfToKb,
   type CompressPdfKbResult,
+  type CompressPdfProgress,
 } from "@/lib/processors/smart/compress-pdf-kb";
+import { loadPdfDocument } from "@/lib/processors/shared/pdf";
+import { readFileAsBytes } from "@/lib/processors/shared/files";
 import {
   combineIdCardToPdf,
   type IdCardArrangement,
+  type IdCardPageOrientation,
 } from "@/lib/processors/smart/id-card-combiner";
 import {
-  computePassportSheetLayout,
+  computePassportSheetGrid,
   createPassportPhotoSheet,
+  type PaperSizePreset,
   type PassportExportFormat,
 } from "@/lib/processors/smart/passport-photo-sheet";
 import {
@@ -46,87 +51,256 @@ export interface SmartWorkspaceProps {
 }
 
 const PDF_KB_PRESETS = [
-  { label: "50 KB", kb: 50 },
   { label: "100 KB", kb: 100 },
   { label: "200 KB", kb: 200 },
   { label: "500 KB", kb: 500 },
   { label: "1 MB", kb: 1024 },
+  { label: "2 MB", kb: 2048 },
 ] as const;
 
 export function CompressPdfKbWorkspace({
   toolName,
   uploadConfig,
 }: SmartWorkspaceProps) {
-  const [targetKb, setTargetKb] = useState(200);
+  const [selectedFiles, setSelectedFiles] = useState<SelectedFileItem[]>([]);
+  const [pageCount, setPageCount] = useState<number | null>(null);
+  const [targetValue, setTargetValue] = useState(200);
+  const [sizeUnit, setSizeUnit] = useState<"KB" | "MB">("KB");
+  const [progress, setProgress] = useState<CompressPdfProgress | null>(null);
+  const [processingState, setProcessingState] =
+    useState<ProcessingState>("idle");
+  const [statusMessage, setStatusMessage] = useState<string | undefined>();
   const [lastResult, setLastResult] = useState<CompressPdfKbResult | null>(
     null
   );
 
+  const sourceFile = selectedFiles[0]?.file ?? null;
+  const isProcessing = processingState === "processing";
+  const targetKb = sizeUnit === "MB" ? targetValue * 1024 : targetValue;
+
+  useEffect(() => {
+    if (!sourceFile) {
+      return;
+    }
+
+    let cancelled = false;
+    readFileAsBytes(sourceFile)
+      .then((bytes) => loadPdfDocument(bytes, sourceFile.name))
+      .then((doc) => {
+        if (!cancelled) {
+          setPageCount(doc.getPageCount());
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPageCount(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sourceFile]);
+
+  const handleFilesChange = (nextFiles: SelectedFileItem[]) => {
+    setSelectedFiles(nextFiles);
+    setLastResult(null);
+    setProgress(null);
+    setProcessingState("idle");
+    setStatusMessage(undefined);
+    if (nextFiles.length === 0) {
+      setPageCount(null);
+    }
+  };
+
+  const handleReset = () => {
+    if (isProcessing) {
+      return;
+    }
+    handleFilesChange([]);
+  };
+
+  const handleRun = async () => {
+    if (isProcessing || !sourceFile) {
+      return;
+    }
+    setLastResult(null);
+    setProgress({ percent: 0, message: "Starting compression..." });
+    setProcessingState("processing");
+    setStatusMessage(`Compressing ${sourceFile.name} locally...`);
+
+    try {
+      const result = await compressPdfToKb(sourceFile, {
+        targetKb,
+        onProgress: setProgress,
+      });
+      setLastResult(result);
+      setProcessingState("success");
+      setStatusMessage(
+        `Ready: ${result.filename} (${formatFileSize(result.actualBytes)})`
+      );
+    } catch (error) {
+      setLastResult(null);
+      setProgress(null);
+      setProcessingState("error");
+      setStatusMessage(
+        getErrorMessage(error, `Failed to process ${toolName}.`)
+      );
+    }
+  };
+
   return (
-    <div className="space-y-4">
-      <ActiveToolShell
-        toolName={toolName}
-        uploadConfig={uploadConfig}
-        actionLabel="Compress PDF"
-        onProcess={async (files) => {
-          setLastResult(null);
-          const result = await compressPdfToKb(files[0], { targetKb });
-          setLastResult(result);
-          return result;
-        }}
-        renderControls={({ isProcessing }) => (
-          <div className="space-y-4 rounded-xl border border-border bg-background p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-muted-foreground">
-                Quick presets:
-              </span>
-              {PDF_KB_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  disabled={isProcessing}
-                  onClick={() => setTargetKb(preset.kb)}
-                  className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    targetKb === preset.kb
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border bg-card text-foreground hover:bg-secondary"
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="compress-pdf-target"
-                className="text-sm font-medium text-foreground"
-              >
-                Target Size (KB)
-              </label>
-              <input
-                id="compress-pdf-target"
-                type="number"
-                min={10}
-                max={51200}
-                value={targetKb}
-                disabled={isProcessing}
-                onChange={(e) => setTargetKb(Number(e.target.value) || 200)}
-                className="h-10 w-full max-w-xs rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-
-            <p className="flex items-start gap-2 text-xs text-muted-foreground">
-              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>
-                Scanned or image-heavy PDFs typically compress much further than
-                vector-heavy documents. Pages are re-encoded locally as
-                optimized JPEG pages.
-              </span>
-            </p>
-          </div>
-        )}
+    <section
+      aria-label={`${toolName} workspace`}
+      className="space-y-6 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-8"
+    >
+      <FileUploadZone
+        config={uploadConfig}
+        files={selectedFiles}
+        onFilesChange={handleFilesChange}
+        disabled={isProcessing}
       />
+
+      {sourceFile ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-xs text-muted-foreground sm:text-sm">
+          <span>
+            Original size:{" "}
+            <strong className="text-foreground">
+              {formatFileSize(sourceFile.size)}
+            </strong>
+          </span>
+          <span>
+            Page count:{" "}
+            <strong className="text-foreground">
+              {pageCount !== null ? pageCount : "Reading..."}
+            </strong>
+          </span>
+        </div>
+      ) : null}
+
+      <div className="space-y-4 rounded-xl border border-border bg-background p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">
+            Quick presets:
+          </span>
+          {PDF_KB_PRESETS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              disabled={isProcessing}
+              onClick={() => {
+                setSizeUnit("KB");
+                setTargetValue(preset.kb);
+              }}
+              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                sizeUnit === "KB" && targetValue === preset.kb
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border bg-card text-foreground hover:bg-secondary"
+              }`}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor="compress-pdf-target"
+            className="text-sm font-medium text-foreground"
+          >
+            Target Size
+          </label>
+          <div className="flex max-w-xs gap-2">
+            <input
+              id="compress-pdf-target"
+              type="number"
+              step="any"
+              min={sizeUnit === "KB" ? 10 : 0.05}
+              value={targetValue}
+              disabled={isProcessing}
+              onChange={(e) => setTargetValue(Number(e.target.value) || 200)}
+              className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            <select
+              aria-label="Target size unit"
+              value={sizeUnit}
+              disabled={isProcessing}
+              onChange={(e) => setSizeUnit(e.target.value as "KB" | "MB")}
+              className="h-10 w-24 shrink-0 rounded-lg border border-input bg-card px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="KB">KB</option>
+              <option value="MB">MB</option>
+            </select>
+          </div>
+        </div>
+
+        <p className="flex items-start gap-2 text-xs text-muted-foreground">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            Scanned or image-heavy PDFs compress significantly more than
+            complex vector PDFs. Pages are re-encoded locally as optimized JPEG
+            pages while preserving page order and dimensions.
+          </span>
+        </p>
+      </div>
+
+      {isProcessing && progress ? (
+        <div className="space-y-1.5 rounded-xl border border-border bg-background p-4">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>{progress.message}</span>
+            <span>{progress.percent}%</span>
+          </div>
+          <div
+            role="progressbar"
+            aria-valuenow={progress.percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="h-2 w-full overflow-hidden rounded-full bg-muted"
+          >
+            <div
+              className="h-full bg-primary transition-all duration-150"
+              style={{ width: `${progress.percent}%` }}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={handleRun}
+          disabled={isProcessing || !sourceFile}
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground shadow-xs transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isProcessing ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Play className="h-4 w-4" aria-hidden="true" />
+          )}
+          <span>{isProcessing ? "Compressing..." : "Compress PDF"}</span>
+        </button>
+
+        {sourceFile || lastResult ? (
+          <button
+            type="button"
+            onClick={handleReset}
+            disabled={isProcessing}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-secondary"
+          >
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            <span>Reset</span>
+          </button>
+        ) : null}
+
+        {lastResult ? (
+          <DownloadButton
+            result={lastResult}
+            label={`Download (${formatFileSize(lastResult.actualBytes)})`}
+          />
+        ) : null}
+      </div>
+
+      <ProcessingStatus state={processingState} message={statusMessage} />
 
       {lastResult ? (
         <div
@@ -151,15 +325,23 @@ export function CompressPdfKbWorkspace({
             )}
             <span>{lastResult.note}</span>
           </div>
-          <p className="text-xs opacity-90">
-            Original: {formatFileSize(lastResult.originalBytes)} • Final:{" "}
-            {formatFileSize(lastResult.actualBytes)} • Target:{" "}
-            {formatFileSize(lastResult.targetBytes)} • Reduction:{" "}
-            {lastResult.reductionPercent}%
-          </p>
+          <div className="grid grid-cols-2 gap-2 pt-1 text-xs sm:grid-cols-4">
+            <span>
+              Before: <strong>{formatFileSize(lastResult.originalBytes)}</strong>
+            </span>
+            <span>
+              After: <strong>{formatFileSize(lastResult.actualBytes)}</strong>
+            </span>
+            <span>
+              Target: <strong>{formatFileSize(lastResult.targetBytes)}</strong>
+            </span>
+            <span>
+              Reduction: <strong>{lastResult.reductionPercent}%</strong>
+            </span>
+          </div>
         </div>
       ) : null}
-    </div>
+    </section>
   );
 }
 
@@ -615,10 +797,12 @@ export function PhotoSignatureMakerWorkspace({
 export function IdCardCombinerWorkspace({ toolName }: SmartWorkspaceProps) {
   const [frontFiles, setFrontFiles] = useState<SelectedFileItem[]>([]);
   const [backFiles, setBackFiles] = useState<SelectedFileItem[]>([]);
+  const [orientation, setOrientation] =
+    useState<IdCardPageOrientation>("portrait");
   const [arrangement, setArrangement] =
     useState<IdCardArrangement>("vertical");
-  const [marginPt, setMarginPt] = useState(36);
-  const [spacingPt, setSpacingPt] = useState(24);
+  const [cardWidthMm, setCardWidthMm] = useState(86);
+  const [spacingMm, setSpacingMm] = useState(12);
   const [showLabels, setShowLabels] = useState(true);
 
   const [state, setState] = useState<ProcessingState>("idle");
@@ -655,9 +839,10 @@ export function IdCardCombinerWorkspace({ toolName }: SmartWorkspaceProps) {
       const output = await combineIdCardToPdf({
         frontFile,
         backFile,
+        orientation,
         arrangement,
-        marginPt,
-        spacingPt,
+        cardWidthMm,
+        spacingMm,
         showLabels,
       });
       setResult(output);
@@ -718,53 +903,77 @@ export function IdCardCombinerWorkspace({ toolName }: SmartWorkspaceProps) {
       {(frontPreview || backPreview) ? (
         <div className="rounded-xl border border-border bg-background p-4">
           <p className="mb-3 text-xs font-medium text-muted-foreground">
-            A4 Layout Preview ({arrangement})
+            A4 {orientation === "portrait" ? "Portrait (210 × 297 mm)" : "Landscape (297 × 210 mm)"} Preview ({arrangement})
           </p>
           <div
-            className={`grid gap-4 ${
-              arrangement === "horizontal" ? "sm:grid-cols-2" : "grid-cols-1"
+            className={`mx-auto flex items-center justify-center rounded-lg border border-border bg-white p-4 text-slate-800 shadow-xs ${
+              orientation === "portrait" ? "max-w-xs aspect-[210/297]" : "max-w-md aspect-[297/210]"
             }`}
           >
-            <div className="space-y-1 text-center">
-              {showLabels ? (
-                <p className="text-xs font-semibold text-muted-foreground">
-                  FRONT
-                </p>
-              ) : null}
-              {frontPreview ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={frontPreview}
-                  alt="ID card front preview"
-                  className="mx-auto max-h-40 rounded-lg border border-border object-contain"
-                />
-              ) : (
-                <p className="text-xs text-muted-foreground">Missing front</p>
-              )}
-            </div>
+            <div
+              className={`flex items-center justify-center gap-3 ${
+                arrangement === "vertical" ? "flex-col" : "flex-row"
+              }`}
+            >
+              <div className="space-y-1 text-center">
+                {showLabels ? (
+                  <p className="text-[10px] font-semibold text-slate-500">
+                    FRONT
+                  </p>
+                ) : null}
+                {frontPreview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={frontPreview}
+                    alt="ID card front preview"
+                    className="max-h-28 max-w-full rounded border border-slate-200 object-contain"
+                  />
+                ) : (
+                  <p className="text-[10px] text-slate-400">Missing front</p>
+                )}
+              </div>
 
-            <div className="space-y-1 text-center">
-              {showLabels ? (
-                <p className="text-xs font-semibold text-muted-foreground">
-                  BACK
-                </p>
-              ) : null}
-              {backPreview ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={backPreview}
-                  alt="ID card back preview"
-                  className="mx-auto max-h-40 rounded-lg border border-border object-contain"
-                />
-              ) : (
-                <p className="text-xs text-muted-foreground">Missing back</p>
-              )}
+              <div className="space-y-1 text-center">
+                {showLabels ? (
+                  <p className="text-[10px] font-semibold text-slate-500">
+                    BACK
+                  </p>
+                ) : null}
+                {backPreview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={backPreview}
+                    alt="ID card back preview"
+                    className="max-h-28 max-w-full rounded border border-slate-200 object-contain"
+                  />
+                ) : (
+                  <p className="text-[10px] text-slate-400">Missing back</p>
+                )}
+              </div>
             </div>
           </div>
         </div>
       ) : null}
 
-      <div className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-3">
+      <div className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="space-y-1.5">
+          <label htmlFor="id-orientation" className="text-sm font-medium">
+            A4 Orientation
+          </label>
+          <select
+            id="id-orientation"
+            value={orientation}
+            disabled={isProcessing}
+            onChange={(e) =>
+              setOrientation(e.target.value as IdCardPageOrientation)
+            }
+            className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
+          >
+            <option value="portrait">Portrait (210 × 297 mm)</option>
+            <option value="landscape">Landscape (297 × 210 mm)</option>
+          </select>
+        </div>
+
         <div className="space-y-1.5">
           <label htmlFor="id-arrangement" className="text-sm font-medium">
             Arrangement
@@ -784,40 +993,40 @@ export function IdCardCombinerWorkspace({ toolName }: SmartWorkspaceProps) {
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="id-margin" className="text-sm font-medium">
-            Page Margin ({marginPt}pt)
+          <label htmlFor="id-width" className="text-sm font-medium">
+            Card Width ({cardWidthMm} mm)
           </label>
           <input
-            id="id-margin"
+            id="id-width"
             type="range"
-            min={16}
-            max={72}
-            step={4}
-            value={marginPt}
+            min={55}
+            max={170}
+            step={1}
+            value={cardWidthMm}
             disabled={isProcessing}
-            onChange={(e) => setMarginPt(Number(e.target.value))}
+            onChange={(e) => setCardWidthMm(Number(e.target.value))}
             className="h-10 w-full accent-primary"
           />
         </div>
 
         <div className="space-y-1.5">
           <label htmlFor="id-spacing" className="text-sm font-medium">
-            Spacing ({spacingPt}pt)
+            Spacing ({spacingMm} mm)
           </label>
           <input
             id="id-spacing"
             type="range"
-            min={12}
-            max={72}
-            step={4}
-            value={spacingPt}
+            min={4}
+            max={36}
+            step={2}
+            value={spacingMm}
             disabled={isProcessing}
-            onChange={(e) => setSpacingPt(Number(e.target.value))}
+            onChange={(e) => setSpacingMm(Number(e.target.value))}
             className="h-10 w-full accent-primary"
           />
         </div>
 
-        <label className="inline-flex items-center gap-2 text-sm sm:col-span-3">
+        <label className="inline-flex items-center gap-2 text-sm sm:col-span-2 lg:col-span-4">
           <input
             type="checkbox"
             checked={showLabels}
@@ -871,35 +1080,62 @@ export function IdCardCombinerWorkspace({ toolName }: SmartWorkspaceProps) {
 
 const PASSPORT_PRESETS = [
   { label: "35 × 45 mm (India / UK / EU)", w: 35, h: 45 },
+  { label: "35 × 35 mm (India Visa / PAN)", w: 35, h: 35 },
   { label: "51 × 51 mm (US 2 × 2 in)", w: 51, h: 51 },
-  { label: "35 × 35 mm (Square)", w: 35, h: 35 },
 ] as const;
 
 export function PassportPhotoSheetWorkspace({
   toolName,
   uploadConfig,
 }: SmartWorkspaceProps) {
+  const [paperPreset, setPaperPreset] = useState<PaperSizePreset>("a4");
+  const [customPaperW, setCustomPaperW] = useState(210);
+  const [customPaperH, setCustomPaperH] = useState(297);
+
   const [photoW, setPhotoW] = useState(35);
   const [photoH, setPhotoH] = useState(45);
-  const [copies, setCopies] = useState(8);
+  const [rows, setRows] = useState(2);
+  const [columns, setColumns] = useState(4);
   const [marginMm, setMarginMm] = useState(10);
-  const [spacingMm, setSpacingMm] = useState(4);
+  const [hSpacingMm, setHSpacingMm] = useState(5);
+  const [vSpacingMm, setVSpacingMm] = useState(5);
   const [cropToFill, setCropToFill] = useState(true);
+  const [showCutGuides, setShowCutGuides] = useState(true);
   const [outputFormat, setOutputFormat] = useState<PassportExportFormat>("pdf");
 
-  const layoutInfo = useMemo(() => {
+  const gridValidation = useMemo(() => {
     try {
-      return computePassportSheetLayout(
-        photoW,
-        photoH,
+      const plan = computePassportSheetGrid({
+        paperPreset,
+        customPaperWidthMm: customPaperW,
+        customPaperHeightMm: customPaperH,
+        photoWidthMm: photoW,
+        photoHeightMm: photoH,
+        rows,
+        columns,
         marginMm,
-        spacingMm,
-        copies
-      );
-    } catch {
-      return null;
+        horizontalSpacingMm: hSpacingMm,
+        verticalSpacingMm: vSpacingMm,
+      });
+      return { plan, error: null as string | null };
+    } catch (err) {
+      return {
+        plan: null,
+        error: getErrorMessage(err, "Layout exceeds paper bounds."),
+      };
     }
-  }, [photoW, photoH, marginMm, spacingMm, copies]);
+  }, [
+    paperPreset,
+    customPaperW,
+    customPaperH,
+    photoW,
+    photoH,
+    rows,
+    columns,
+    marginMm,
+    hSpacingMm,
+    vSpacingMm,
+  ]);
 
   return (
     <ActiveToolShell
@@ -908,12 +1144,18 @@ export function PassportPhotoSheetWorkspace({
       actionLabel="Generate Passport Sheet"
       onProcess={(files) =>
         createPassportPhotoSheet(files[0], {
+          paperPreset,
+          customPaperWidthMm: customPaperW,
+          customPaperHeightMm: customPaperH,
           photoWidthMm: photoW,
           photoHeightMm: photoH,
-          copies,
+          rows,
+          columns,
           marginMm,
-          spacingMm,
+          horizontalSpacingMm: hSpacingMm,
+          verticalSpacingMm: vSpacingMm,
           cropToFill,
+          showCutGuides,
           outputFormat,
         })
       }
@@ -943,7 +1185,65 @@ export function PassportPhotoSheetWorkspace({
             ))}
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1.5">
+              <label htmlFor="pp-paper" className="text-sm font-medium">
+                Paper Size
+              </label>
+              <select
+                id="pp-paper"
+                value={paperPreset}
+                disabled={isProcessing}
+                onChange={(e) =>
+                  setPaperPreset(e.target.value as PaperSizePreset)
+                }
+                className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
+              >
+                <option value="a4">A4 (210 × 297 mm)</option>
+                <option value="4x6">4 × 6 in (101.6 × 152.4 mm)</option>
+                <option value="custom">Custom (mm)</option>
+              </select>
+            </div>
+
+            {paperPreset === "custom" ? (
+              <>
+                <div className="space-y-1.5">
+                  <label htmlFor="pp-paper-w" className="text-sm font-medium">
+                    Paper Width (mm)
+                  </label>
+                  <input
+                    id="pp-paper-w"
+                    type="number"
+                    min={40}
+                    max={500}
+                    value={customPaperW}
+                    disabled={isProcessing}
+                    onChange={(e) =>
+                      setCustomPaperW(Number(e.target.value) || 210)
+                    }
+                    className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="pp-paper-h" className="text-sm font-medium">
+                    Paper Height (mm)
+                  </label>
+                  <input
+                    id="pp-paper-h"
+                    type="number"
+                    min={40}
+                    max={500}
+                    value={customPaperH}
+                    disabled={isProcessing}
+                    onChange={(e) =>
+                      setCustomPaperH(Number(e.target.value) || 297)
+                    }
+                    className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
+                  />
+                </div>
+              </>
+            ) : null}
+
             <div className="space-y-1.5">
               <label htmlFor="pp-width" className="text-sm font-medium">
                 Photo Width (mm)
@@ -977,17 +1277,71 @@ export function PassportPhotoSheetWorkspace({
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="pp-copies" className="text-sm font-medium">
-                Copies (A4 max: {layoutInfo?.maxFit ?? 0})
+              <label htmlFor="pp-rows" className="text-sm font-medium">
+                Rows
               </label>
               <input
-                id="pp-copies"
+                id="pp-rows"
                 type="number"
                 min={1}
-                max={layoutInfo?.maxFit ?? 40}
-                value={copies}
+                max={15}
+                value={rows}
                 disabled={isProcessing}
-                onChange={(e) => setCopies(Number(e.target.value) || 1)}
+                onChange={(e) =>
+                  setRows(Math.max(1, Math.round(Number(e.target.value) || 1)))
+                }
+                className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="pp-cols" className="text-sm font-medium">
+                Columns
+              </label>
+              <input
+                id="pp-cols"
+                type="number"
+                min={1}
+                max={15}
+                value={columns}
+                disabled={isProcessing}
+                onChange={(e) =>
+                  setColumns(
+                    Math.max(1, Math.round(Number(e.target.value) || 1))
+                  )
+                }
+                className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="pp-hgap" className="text-sm font-medium">
+                H Spacing ({hSpacingMm} mm)
+              </label>
+              <input
+                id="pp-hgap"
+                type="number"
+                min={0}
+                max={30}
+                value={hSpacingMm}
+                disabled={isProcessing}
+                onChange={(e) => setHSpacingMm(Math.max(0, Number(e.target.value)))}
+                className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="pp-vgap" className="text-sm font-medium">
+                V Spacing ({vSpacingMm} mm)
+              </label>
+              <input
+                id="pp-vgap"
+                type="number"
+                min={0}
+                max={30}
+                value={vSpacingMm}
+                disabled={isProcessing}
+                onChange={(e) => setVSpacingMm(Math.max(0, Number(e.target.value)))}
                 className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
               />
             </div>
@@ -998,29 +1352,13 @@ export function PassportPhotoSheetWorkspace({
               </label>
               <input
                 id="pp-margin"
-                type="range"
-                min={5}
-                max={25}
+                type="number"
+                min={0}
+                max={30}
                 value={marginMm}
                 disabled={isProcessing}
-                onChange={(e) => setMarginMm(Number(e.target.value))}
-                className="h-10 w-full accent-primary"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="pp-spacing" className="text-sm font-medium">
-                Spacing ({spacingMm} mm)
-              </label>
-              <input
-                id="pp-spacing"
-                type="range"
-                min={1}
-                max={15}
-                value={spacingMm}
-                disabled={isProcessing}
-                onChange={(e) => setSpacingMm(Number(e.target.value))}
-                className="h-10 w-full accent-primary"
+                onChange={(e) => setMarginMm(Math.max(0, Number(e.target.value)))}
+                className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
               />
             </div>
 
@@ -1037,22 +1375,80 @@ export function PassportPhotoSheetWorkspace({
                 }
                 className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
               >
-                <option value="pdf">Printable A4 PDF</option>
-                <option value="jpg">Printable A4 JPG</option>
+                <option value="pdf">Print-ready PDF</option>
+                <option value="jpg">Print-ready JPG</option>
               </select>
             </div>
           </div>
 
-          <label className="inline-flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={cropToFill}
-              disabled={isProcessing}
-              onChange={(e) => setCropToFill(e.target.checked)}
-              className="h-4 w-4 accent-primary"
-            />
-            <span>Center-crop photo to match exact passport aspect ratio</span>
-          </label>
+          <div className="flex flex-wrap gap-6 text-sm">
+            <label className="inline-flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={cropToFill}
+                disabled={isProcessing}
+                onChange={(e) => setCropToFill(e.target.checked)}
+                className="h-4 w-4 accent-primary"
+              />
+              <span>Center-crop photo to match exact aspect ratio</span>
+            </label>
+
+            <label className="inline-flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={showCutGuides}
+                disabled={isProcessing}
+                onChange={(e) => setShowCutGuides(e.target.checked)}
+                className="h-4 w-4 accent-primary"
+              />
+              <span>Include cut guides</span>
+            </label>
+          </div>
+
+          {gridValidation.error ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive sm:text-sm"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{gridValidation.error}</span>
+            </div>
+          ) : gridValidation.plan ? (
+            <div className="space-y-2 rounded-xl border border-border bg-card p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>
+                  Photos per sheet:{" "}
+                  <strong className="text-foreground">
+                    {gridValidation.plan.totalPhotos} ({gridValidation.plan.rows} × {gridValidation.plan.columns})
+                  </strong>
+                </span>
+                <span>
+                  Paper:{" "}
+                  <strong className="text-foreground">
+                    {gridValidation.plan.paperWidthMm} × {gridValidation.plan.paperHeightMm} mm
+                  </strong>
+                </span>
+              </div>
+              <div
+                className="mx-auto grid max-w-44 gap-1 rounded border border-border bg-white p-2"
+                style={{
+                  gridTemplateColumns: `repeat(${gridValidation.plan.columns}, minmax(0, 1fr))`,
+                }}
+                aria-label="Live sheet grid preview"
+              >
+                {Array.from({ length: gridValidation.plan.totalPhotos }).map(
+                  (_, idx) => (
+                    <div
+                      key={idx}
+                      className={`aspect-[35/45] rounded-[2px] bg-primary/20 ${
+                        showCutGuides ? "border border-slate-400" : ""
+                      }`}
+                    />
+                  )
+                )}
+              </div>
+            </div>
+          ) : null}
         </div>
       )}
     />

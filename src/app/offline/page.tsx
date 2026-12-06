@@ -15,6 +15,11 @@ export default function OfflinePage() {
           This route was not cached for offline viewing. Reconnect to load new
           pages, or return to the cached homepage to use previously loaded tools.
         </p>
+        <p className="text-xs text-muted-foreground">
+          Note: User files and generated documents are never cached by the
+          service worker. On Safari/iOS, install PDFNova via Share &rarr; Add to
+          Home Screen.
+        </p>
         <div className="pt-2">
           <Link
             href="/"
@@ -27,4 +32,3 @@ export default function OfflinePage() {
     </div>
   );
 }
-

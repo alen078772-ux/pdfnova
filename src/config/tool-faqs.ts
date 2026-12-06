@@ -167,15 +167,15 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
       {
         question: "How does Resize Image to Exact KB work?",
         answer:
-          "It uses HTML5 Canvas to iteratively adjust JPEG/WebP quality and dimensions locally until the output fits at or below your target KB.",
+          "It uses HTML5 Canvas to iteratively adjust JPEG/WebP quality and dimensions locally until the output fits at or below your target KB or MB size.",
       },
       {
-        question: "What if the exact KB target cannot be reached?",
+        question: "Can I preserve transparency or set custom dimensions?",
         answer:
-          "If a lossless format like PNG or extreme target makes the exact size unreachable, PDFNova informs you honestly and provides the closest valid output.",
+          "Yes. PNG and WebP outputs preserve transparency, and you can set custom max width/height with aspect ratio locking plus before/after previews.",
       },
     ],
-    relatedToolIds: ["image-converter", "photo-signature-maker", "compress-pdf-kb"],
+    relatedToolIds: ["webp-heic-converter", "exam-photo-maker", "compress-pdf-kb"],
   },
   "image-converter": {
     faqs: [
@@ -227,7 +227,7 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
       {
         question: "How are front and back images arranged?",
         answer:
-          "Both sides are scaled proportionally onto a single A4 PDF in either a vertical (top/bottom) or horizontal (side-by-side) layout.",
+          "Both sides are scaled proportionally without stretching onto an A4 portrait or landscape PDF using jsPDF, in either a vertical or horizontal layout.",
       },
       {
         question: "Are my ID card images stored anywhere?",
@@ -240,17 +240,47 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
   "passport-photo-sheet": {
     faqs: [
       {
-        question: "Which passport photo sizes are available?",
+        question: "Which paper and passport photo sizes are available?",
         answer:
-          "You can pick 35×45 mm, 51×51 mm (2×2 in), 35×35 mm, or enter custom millimeter dimensions for an A4 sheet.",
+          "You can choose A4, 4×6 inch, or custom millimeter paper sizes, with presets like 35×45 mm, 35×35 mm, and 51×51 mm plus custom rows, columns, spacing, and cut guides.",
       },
       {
         question: "Can I export as both PDF and JPG?",
         answer:
-          "Yes. Choose printable A4 PDF or printable A4 JPG with consistent copy dimensions, margins, and spacing.",
+          "Yes. Export a print-ready PDF or JPG with consistent copy dimensions and automatic paper-boundary validation.",
       },
     ],
-    relatedToolIds: ["photo-signature-maker", "resize-image-kb", "id-card-combiner"],
+    relatedToolIds: ["exam-photo-maker", "resize-image-kb", "id-card-combiner"],
+  },
+  "exam-photo-maker": {
+    faqs: [
+      {
+        question: "Can I add a Name and Date strip below my exam photo?",
+        answer:
+          "Yes. You can crop your photo interactively, set custom pixel dimensions, and add an editable Name & Date strip with custom colors and font size on HTML5 Canvas.",
+      },
+      {
+        question: "Does this guarantee acceptance by a specific exam portal?",
+        answer:
+          "No. Always verify your target exam portal's exact pixel, DPI, and KB specifications before submitting.",
+      },
+    ],
+    relatedToolIds: ["resize-image-kb", "passport-photo-sheet", "photo-signature-maker"],
+  },
+  "webp-heic-converter": {
+    faqs: [
+      {
+        question: "How does HEIC/HEIF conversion work in the browser?",
+        answer:
+          "When you select a HEIC or HEIF file, PDFNova lazy-loads heic2any locally in your browser to decode it before exporting to WebP, JPG, or PNG. Some newer or proprietary HEIC variants may not be supported by all browsers.",
+      },
+      {
+        question: "Is transparency preserved when converting images?",
+        answer:
+          "Yes. Converting to WebP or PNG preserves alpha transparency, while JPG uses a clean white background.",
+      },
+    ],
+    relatedToolIds: ["image-converter", "resize-image-kb", "jpg-to-pdf"],
   },
 };
 

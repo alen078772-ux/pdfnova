@@ -15,11 +15,18 @@ import {
 import { savePdfBlob } from "@/lib/processors/shared/pdf";
 import type { ProcessingResult } from "@/types/file-tool";
 
+export interface CompressPdfProgress {
+  readonly percent: number;
+  readonly message: string;
+}
+
 export interface CompressPdfKbOptions {
   readonly targetKb: number;
+  readonly onProgress?: (progress: CompressPdfProgress) => void;
 }
 
 export interface CompressPdfKbResult extends ProcessingResult {
+  readonly pageCount: number;
   readonly originalBytes: number;
   readonly actualBytes: number;
   readonly targetBytes: number;
@@ -56,6 +63,8 @@ export async function compressPdfToKb(
   const bytes = await readFileAsBytes(file);
   const originalBytes = bytes.byteLength;
   const targetBytes = Math.round(options.targetKb * 1024);
+
+  options.onProgress?.({ percent: 5, message: "Reading PDF structure..." });
 
   const pdfjs = await getPdfJs();
   const loadingTask = pdfjs.getDocument({ data: bytes });
@@ -99,8 +108,15 @@ export async function compressPdfToKb(
   let usedLowQuality = false;
 
   try {
-    for (const attempt of attempts) {
+    for (let attemptIdx = 0; attemptIdx < attempts.length; attemptIdx += 1) {
+      const attempt = attempts[attemptIdx];
       const renderedPages: RenderedPage[] = [];
+
+      const basePercent = 10 + Math.round((attemptIdx / attempts.length) * 85);
+      options.onProgress?.({
+        percent: basePercent,
+        message: `Pass ${attemptIdx + 1}/${attempts.length} (${Math.round(attempt.quality * 100)}% quality)...`,
+      });
 
       try {
         for (let pageNum = 1; pageNum <= totalPages; pageNum += 1) {
@@ -171,6 +187,8 @@ export async function compressPdfToKb(
     await loadingTask.destroy().catch(() => {});
   }
 
+  options.onProgress?.({ percent: 100, message: "Compression complete." });
+
   if (!bestBlob) {
     throw new ProcessingError("Failed to generate compressed PDF output.");
   }
@@ -200,6 +218,7 @@ export async function compressPdfToKb(
       `compressed-${Math.round(options.targetKb)}kb`,
       "pdf"
     ),
+    pageCount: totalPages,
     originalBytes,
     actualBytes,
     targetBytes,
@@ -209,4 +228,3 @@ export async function compressPdfToKb(
     note,
   };
 }
-

@@ -2,7 +2,7 @@
 
 Your All-in-One PDF & Image Toolkit — 100% client-side, privacy-first document and image utilities running directly in your browser.
 
-## Features & All 16 Tool Routes
+## Features & All 18 Tool Routes
 
 ### PDF Tools (10)
 | Tool | Route | Description |
@@ -18,19 +18,21 @@ Your All-in-One PDF & Image Toolkit — 100% client-side, privacy-first document
 | Add Watermark | `/watermark-pdf` | Stamp customizable diagonal/horizontal text watermarks |
 | Add Page Numbers | `/page-numbers` | Insert formatted page numbers on top/bottom margins |
 
-### Image Tools (2)
+### Image Tools (3)
 | Tool | Route | Description |
 | --- | --- | --- |
-| Resize Image to KB | `/resize-image-kb` | Iterative Canvas compression to target KB presets/custom sizes |
+| Resize Image to KB | `/resize-image-kb` | Iterative Canvas compression to KB/MB presets/custom sizes with before/after preview |
 | Image Format Converter | `/image-converter` | Single or batch (ZIP) conversion among JPG, PNG, and WebP |
+| WebP / HEIC Converter | `/webp-heic-converter` | Convert JPG, PNG, WebP, and HEIC/HEIF (`heic2any`) locally |
 
-### Smart Tools (4)
+### Smart Tools (5)
 | Tool | Route | Description |
 | --- | --- | --- |
-| Compress PDF to KB | `/compress-pdf-kb` | Iterative PDF page optimization toward target KB/MB |
+| Compress PDF to KB | `/compress-pdf-kb` | Iterative PDF page optimization toward target KB/MB with progress |
 | Photo & Signature Maker | `/photo-signature-maker` | Resize/crop photo & signature with optional name/date strip |
-| ID Card Combiner | `/id-card-combiner` | Arrange front and back ID images onto one A4 PDF |
-| Passport Photo Sheet | `/passport-photo-sheet` | Generate printable A4 passport photo sheets (PDF or JPG) |
+| ID Card Combiner | `/id-card-combiner` | Arrange front and back ID images onto A4 portrait/landscape PDF (`jsPDF`) |
+| Passport Photo Sheet | `/passport-photo-sheet` | Generate printable A4/4×6/custom passport photo sheets (PDF or JPG) |
+| Exam Photo Maker | `/exam-photo-maker` | Interactive crop + custom pixel dimensions + Name & Date strip |
 
 ## Privacy Guarantees
 

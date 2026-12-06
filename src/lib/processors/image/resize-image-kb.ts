@@ -17,9 +17,15 @@ export type ResizeImageFormat = "image/jpeg" | "image/webp" | "image/png";
 export interface ResizeImageKbOptions {
   readonly targetKb: number;
   readonly outputFormat: ResizeImageFormat;
+  readonly targetWidth?: number;
+  readonly targetHeight?: number;
+  readonly maxQuality?: number;
 }
 
 export interface ResizeImageKbResult extends ProcessingResult {
+  readonly originalBytes: number;
+  readonly originalWidth: number;
+  readonly originalHeight: number;
   readonly targetBytes: number;
   readonly actualBytes: number;
   readonly targetReached: boolean;
@@ -72,33 +78,47 @@ async function encodeAtDimensions(
 }
 
 /**
- * Iteratively compress and/or downscale an image in the browser to meet or approach a target KB size.
+ * Iteratively compress and/or resize an image in the browser to meet or approach a target KB size.
  */
 export async function resizeImageToKb(
   file: File,
   options: ResizeImageKbOptions
 ): Promise<ResizeImageKbResult> {
-  if (!Number.isFinite(options.targetKb) || options.targetKb < 5 || options.targetKb > 10240) {
+  if (
+    !Number.isFinite(options.targetKb) ||
+    options.targetKb < 5 ||
+    options.targetKb > 51200
+  ) {
     throw new ProcessingError(
-      "Target size must be between 5 KB and 10,240 KB (10 MB)."
+      "Target size must be between 5 KB and 51,200 KB (50 MB)."
     );
   }
 
   const targetBytes = Math.round(options.targetKb * 1024);
+  const maxQuality = Math.min(0.98, Math.max(0.2, options.maxQuality ?? 0.95));
   const decoded = await decodeImageFile(file);
+
+  const startWidth =
+    options.targetWidth && options.targetWidth > 0
+      ? Math.min(8000, Math.round(options.targetWidth))
+      : decoded.width;
+  const startHeight =
+    options.targetHeight && options.targetHeight > 0
+      ? Math.min(8000, Math.round(options.targetHeight))
+      : decoded.height;
 
   try {
     let bestBlob: Blob | null = null;
-    let bestWidth = decoded.width;
-    let bestHeight = decoded.height;
+    let bestWidth = startWidth;
+    let bestHeight = startHeight;
 
-    const minDim = 64;
+    const minDim = 48;
     let scale = 1;
 
     if (options.outputFormat === "image/png") {
       for (let step = 0; step < 12; step += 1) {
-        const w = Math.max(1, Math.round(decoded.width * scale));
-        const h = Math.max(1, Math.round(decoded.height * scale));
+        const w = Math.max(1, Math.round(startWidth * scale));
+        const h = Math.max(1, Math.round(startHeight * scale));
         const blob = await encodeAtDimensions(
           decoded.source,
           w,
@@ -119,11 +139,11 @@ export async function resizeImageToKb(
       }
     } else {
       for (let dimStep = 0; dimStep < 8; dimStep += 1) {
-        const w = Math.max(1, Math.round(decoded.width * scale));
-        const h = Math.max(1, Math.round(decoded.height * scale));
+        const w = Math.max(1, Math.round(startWidth * scale));
+        const h = Math.max(1, Math.round(startHeight * scale));
 
         let low = 0.08;
-        let high = 0.95;
+        let high = maxQuality;
         let candidateUnderTarget: Blob | null = null;
         let smallestAtDim: Blob | null = null;
 
@@ -186,6 +206,9 @@ export async function resizeImageToKb(
     return {
       blob: bestBlob,
       filename,
+      originalBytes: file.size,
+      originalWidth: decoded.width,
+      originalHeight: decoded.height,
       targetBytes,
       actualBytes: bestBlob.size,
       targetReached,
@@ -197,4 +220,3 @@ export async function resizeImageToKb(
     decoded.release();
   }
 }
-

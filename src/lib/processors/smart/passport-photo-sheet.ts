@@ -1,6 +1,6 @@
 "use client";
 
-import { PDFDocument } from "pdf-lib";
+import { jsPDF } from "jspdf";
 import {
   canvasToBlob,
   decodeImageFile,
@@ -8,84 +8,129 @@ import {
 } from "@/lib/processors/shared/canvas";
 import { ProcessingError } from "@/lib/processors/shared/errors";
 import { buildOutputFilename } from "@/lib/processors/shared/files";
-import { savePdfBlob } from "@/lib/processors/shared/pdf";
 import type { ProcessingResult } from "@/types/file-tool";
 
 export type PassportExportFormat = "pdf" | "jpg";
+export type PaperSizePreset = "a4" | "4x6" | "custom";
 
 export interface PassportPhotoSheetOptions {
+  readonly paperPreset: PaperSizePreset;
+  readonly customPaperWidthMm?: number;
+  readonly customPaperHeightMm?: number;
   readonly photoWidthMm: number;
   readonly photoHeightMm: number;
-  readonly copies: number;
+  readonly rows: number;
+  readonly columns: number;
   readonly marginMm: number;
-  readonly spacingMm: number;
+  readonly horizontalSpacingMm: number;
+  readonly verticalSpacingMm: number;
   readonly cropToFill: boolean;
+  readonly showCutGuides: boolean;
   readonly outputFormat: PassportExportFormat;
 }
 
-const A4_WIDTH_MM = 210;
-const A4_HEIGHT_MM = 297;
-const MM_TO_PT = 72 / 25.4;
-
-export interface SheetLayoutPlan {
-  readonly cols: number;
+export interface PassportSheetGridPlan {
+  readonly paperWidthMm: number;
+  readonly paperHeightMm: number;
   readonly rows: number;
-  readonly maxFit: number;
-  readonly copiesToPlace: number;
+  readonly columns: number;
+  readonly totalPhotos: number;
+  readonly originXmm: number;
+  readonly originYmm: number;
 }
 
+const PAPER_DIMENSIONS_MM: Record<"a4" | "4x6", { w: number; h: number }> = {
+  a4: { w: 210, h: 297 },
+  "4x6": { w: 101.6, h: 152.4 },
+};
+
 /**
- * Compute how many uniform passport photos fit on an A4 sheet given margins and spacing.
+ * Resolve paper dimensions in mm and validate that the requested rows/columns grid fits within paper boundaries.
  */
-export function computePassportSheetLayout(
-  photoWidthMm: number,
-  photoHeightMm: number,
-  marginMm: number,
-  spacingMm: number,
-  requestedCopies: number
-): SheetLayoutPlan {
-  if (photoWidthMm <= 0 || photoHeightMm <= 0) {
+export function computePassportSheetGrid(options: {
+  paperPreset: PaperSizePreset;
+  customPaperWidthMm?: number;
+  customPaperHeightMm?: number;
+  photoWidthMm: number;
+  photoHeightMm: number;
+  rows: number;
+  columns: number;
+  marginMm: number;
+  horizontalSpacingMm: number;
+  verticalSpacingMm: number;
+}): PassportSheetGridPlan {
+  const paperWidthMm =
+    options.paperPreset === "custom"
+      ? (options.customPaperWidthMm ?? 210)
+      : PAPER_DIMENSIONS_MM[options.paperPreset].w;
+  const paperHeightMm =
+    options.paperPreset === "custom"
+      ? (options.customPaperHeightMm ?? 297)
+      : PAPER_DIMENSIONS_MM[options.paperPreset].h;
+
+  if (paperWidthMm < 40 || paperHeightMm < 40) {
+    throw new ProcessingError(
+      "Paper dimensions must be at least 40 × 40 mm."
+    );
+  }
+  if (options.photoWidthMm <= 0 || options.photoHeightMm <= 0) {
     throw new ProcessingError("Photo dimensions must be greater than zero.");
   }
+  if (
+    !Number.isInteger(options.rows) ||
+    !Number.isInteger(options.columns) ||
+    options.rows < 1 ||
+    options.columns < 1
+  ) {
+    throw new ProcessingError("Rows and columns must be at least 1.");
+  }
 
-  const usableW = A4_WIDTH_MM - marginMm * 2;
-  const usableH = A4_HEIGHT_MM - marginMm * 2;
+  const margin = Math.max(0, options.marginMm);
+  const hGap = Math.max(0, options.horizontalSpacingMm);
+  const vGap = Math.max(0, options.verticalSpacingMm);
 
-  if (usableW < photoWidthMm || usableH < photoHeightMm) {
+  const gridWidthMm =
+    options.columns * options.photoWidthMm + (options.columns - 1) * hGap;
+  const gridHeightMm =
+    options.rows * options.photoHeightMm + (options.rows - 1) * vGap;
+
+  const usableW = paperWidthMm - margin * 2;
+  const usableH = paperHeightMm - margin * 2;
+
+  if (gridWidthMm > usableW + 0.01) {
     throw new ProcessingError(
-      "Photo dimensions and margins exceed A4 sheet bounds (210 × 297 mm)."
+      `Layout width (${gridWidthMm.toFixed(1)} mm) exceeds usable paper width (${usableW.toFixed(1)} mm). Reduce columns, photo width, spacing, or margin.`
     );
   }
 
-  const cols = Math.floor((usableW + spacingMm) / (photoWidthMm + spacingMm));
-  const rows = Math.floor((usableH + spacingMm) / (photoHeightMm + spacingMm));
-  const maxFit = Math.max(0, cols * rows);
-
-  if (maxFit === 0) {
+  if (gridHeightMm > usableH + 0.01) {
     throw new ProcessingError(
-      "No copies fit on an A4 sheet with the current size and spacing."
+      `Layout height (${gridHeightMm.toFixed(1)} mm) exceeds usable paper height (${usableH.toFixed(1)} mm). Reduce rows, photo height, spacing, or margin.`
     );
   }
 
-  const copiesToPlace = Math.min(Math.max(1, requestedCopies), maxFit);
-  return { cols, rows, maxFit, copiesToPlace };
+  const originXmm = (paperWidthMm - gridWidthMm) / 2;
+  const originYmm = (paperHeightMm - gridHeightMm) / 2;
+
+  return {
+    paperWidthMm,
+    paperHeightMm,
+    rows: options.rows,
+    columns: options.columns,
+    totalPhotos: options.rows * options.columns,
+    originXmm,
+    originYmm,
+  };
 }
 
 /**
- * Generate a printable A4 passport photo sheet in PDF or JPG format with consistent dimensions.
+ * Generate a printable passport photo sheet in PDF (via jsPDF) or JPG format with exact millimeter layout.
  */
 export async function createPassportPhotoSheet(
   file: File,
   options: PassportPhotoSheetOptions
 ): Promise<ProcessingResult> {
-  const layout = computePassportSheetLayout(
-    options.photoWidthMm,
-    options.photoHeightMm,
-    options.marginMm,
-    options.spacingMm,
-    options.copies
-  );
-
+  const plan = computePassportSheetGrid(options);
   const decoded = await decodeImageFile(file);
   const dpi = 300;
   const pxPerMm = dpi / 25.4;
@@ -119,8 +164,8 @@ export async function createPassportPhotoSheet(
 
     if (options.outputFormat === "jpg") {
       const sheetCanvas = document.createElement("canvas");
-      sheetCanvas.width = Math.round(A4_WIDTH_MM * pxPerMm);
-      sheetCanvas.height = Math.round(A4_HEIGHT_MM * pxPerMm);
+      sheetCanvas.width = Math.round(plan.paperWidthMm * pxPerMm);
+      sheetCanvas.height = Math.round(plan.paperHeightMm * pxPerMm);
 
       try {
         const sheetCtx = sheetCanvas.getContext("2d");
@@ -131,25 +176,34 @@ export async function createPassportPhotoSheet(
         sheetCtx.fillStyle = "#ffffff";
         sheetCtx.fillRect(0, 0, sheetCanvas.width, sheetCanvas.height);
 
-        const marginPx = options.marginMm * pxPerMm;
-        const spacingPx = options.spacingMm * pxPerMm;
+        for (let r = 0; r < plan.rows; r += 1) {
+          for (let c = 0; c < plan.columns; c += 1) {
+            const xMm =
+              plan.originXmm +
+              c * (options.photoWidthMm + options.horizontalSpacingMm);
+            const yMm =
+              plan.originYmm +
+              r * (options.photoHeightMm + options.verticalSpacingMm);
+            const xPx = Math.round(xMm * pxPerMm);
+            const yPx = Math.round(yMm * pxPerMm);
 
-        for (let i = 0; i < layout.copiesToPlace; i += 1) {
-          const row = Math.floor(i / layout.cols);
-          const col = i % layout.cols;
-          const x = Math.round(marginPx + col * (cellPxW + spacingPx));
-          const y = Math.round(marginPx + row * (cellPxH + spacingPx));
-
-          sheetCtx.drawImage(cellCanvas, x, y, cellPxW, cellPxH);
-          sheetCtx.strokeStyle = "#cbd5e1";
-          sheetCtx.lineWidth = 1;
-          sheetCtx.strokeRect(x, y, cellPxW, cellPxH);
+            sheetCtx.drawImage(cellCanvas, xPx, yPx, cellPxW, cellPxH);
+            if (options.showCutGuides) {
+              sheetCtx.strokeStyle = "#94a3b8";
+              sheetCtx.lineWidth = 1;
+              sheetCtx.strokeRect(xPx, yPx, cellPxW, cellPxH);
+            }
+          }
         }
 
         const jpgBlob = await canvasToBlob(sheetCanvas, "image/jpeg", 0.94);
         return {
           blob: jpgBlob,
-          filename: buildOutputFilename(file.name, "passport-sheet-a4", "jpg"),
+          filename: buildOutputFilename(
+            file.name,
+            `passport-sheet-${plan.totalPhotos}`,
+            "jpg"
+          ),
         };
       } finally {
         disposeCanvas(sheetCanvas);
@@ -157,41 +211,65 @@ export async function createPassportPhotoSheet(
     }
 
     const cellJpgBlob = await canvasToBlob(cellCanvas, "image/jpeg", 0.94);
-    const cellJpgBytes = new Uint8Array(await cellJpgBlob.arrayBuffer());
+    const cellDataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () =>
+        reject(new ProcessingError("Failed to encode photo for PDF."));
+      reader.readAsDataURL(cellJpgBlob);
+    });
 
-    const doc = await PDFDocument.create();
-    const pageW = A4_WIDTH_MM * MM_TO_PT;
-    const pageH = A4_HEIGHT_MM * MM_TO_PT;
-    const page = doc.addPage([pageW, pageH]);
-    const embedded = await doc.embedJpg(cellJpgBytes);
+    const orientation =
+      plan.paperWidthMm > plan.paperHeightMm ? "landscape" : "portrait";
 
-    const photoW = options.photoWidthMm * MM_TO_PT;
-    const photoH = options.photoHeightMm * MM_TO_PT;
-    const marginPt = options.marginMm * MM_TO_PT;
-    const spacingPt = options.spacingMm * MM_TO_PT;
+    const doc = new jsPDF({
+      orientation,
+      unit: "mm",
+      format: [plan.paperWidthMm, plan.paperHeightMm],
+    });
 
-    for (let i = 0; i < layout.copiesToPlace; i += 1) {
-      const row = Math.floor(i / layout.cols);
-      const col = i % layout.cols;
-      const x = marginPt + col * (photoW + spacingPt);
-      const y = pageH - marginPt - (row + 1) * photoH - row * spacingPt;
+    doc.setDrawColor(148, 163, 184);
+    doc.setLineWidth(0.2);
 
-      page.drawImage(embedded, {
-        x,
-        y,
-        width: photoW,
-        height: photoH,
-      });
+    for (let r = 0; r < plan.rows; r += 1) {
+      for (let c = 0; c < plan.columns; c += 1) {
+        const xMm =
+          plan.originXmm +
+          c * (options.photoWidthMm + options.horizontalSpacingMm);
+        const yMm =
+          plan.originYmm +
+          r * (options.photoHeightMm + options.verticalSpacingMm);
+
+        doc.addImage(
+          cellDataUrl,
+          "JPEG",
+          xMm,
+          yMm,
+          options.photoWidthMm,
+          options.photoHeightMm
+        );
+
+        if (options.showCutGuides) {
+          doc.rect(xMm, yMm, options.photoWidthMm, options.photoHeightMm);
+        }
+      }
     }
 
-    const pdfBlob = await savePdfBlob(doc);
+    const pdfBlob = doc.output("blob");
+    if (!(pdfBlob instanceof Blob) || pdfBlob.size === 0) {
+      throw new ProcessingError("Generated PDF sheet was empty.");
+    }
+
     return {
       blob: pdfBlob,
-      filename: buildOutputFilename(file.name, "passport-sheet-a4", "pdf"),
+      filename: buildOutputFilename(
+        file.name,
+        `passport-sheet-${plan.totalPhotos}`,
+        "pdf"
+      ),
     };
   } finally {
     disposeCanvas(cellCanvas);
     decoded.release();
   }
 }
-

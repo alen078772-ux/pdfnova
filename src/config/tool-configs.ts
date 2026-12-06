@@ -153,8 +153,33 @@ export const toolUploadConfigs: Readonly<Record<string, ToolUploadConfig>> = {
     multiple: false,
     maxFileSizeBytes: 15 * MB,
     uploadInstruction:
-      "Select or drop a portrait photo to arrange on an A4 print sheet.",
+      "Select or drop a portrait photo to arrange on an A4 or 4×6 print sheet.",
     inputGuidance: "Accepted formats: JPG, PNG, WebP up to 15 MB.",
+  },
+  "exam-photo-maker": {
+    acceptMimeTypes: ["image/jpeg", "image/png"],
+    acceptExtensions: [".jpg", ".jpeg", ".png"],
+    multiple: false,
+    maxFileSizeBytes: 15 * MB,
+    uploadInstruction:
+      "Select or drop your portrait photo (JPG, JPEG, or PNG).",
+    inputGuidance: "Accepted formats: JPG, JPEG, PNG up to 15 MB.",
+  },
+  "webp-heic-converter": {
+    acceptMimeTypes: [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "image/heic",
+      "image/heif",
+    ],
+    acceptExtensions: [".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"],
+    multiple: false,
+    maxFileSizeBytes: 25 * MB,
+    uploadInstruction:
+      "Select or drop a JPG, PNG, WebP, or HEIC/HEIF image to convert locally.",
+    inputGuidance:
+      "Accepted formats: JPG, PNG, WebP, HEIC, HEIF up to 25 MB. HEIC decoding runs in your browser via heic2any.",
   },
 };
 

@@ -24,7 +24,7 @@ export const siteConfig: SiteConfig = {
   footerDescription:
     "Free online PDF and image tools designed to make document tasks simple, fast and private.",
   defaultLanguage: "en",
-  url: process.env.NEXT_PUBLIC_SITE_URL || "https://example.com",
+  url: process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
   navLinks: [
     { label: "All Tools", href: "/" },
     { label: "PDF Tools", href: "/#pdf-tools" },

@@ -150,6 +150,22 @@ const PassportPhotoSheetWorkspace = dynamic(
   { loading: () => <WorkspaceLoadingSkeleton /> }
 );
 
+const ExamPhotoMakerWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/ExamPhotoMakerWorkspace").then(
+      (m) => m.ExamPhotoMakerWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const WebpHeicConverterWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/WebpHeicConverterWorkspace").then(
+      (m) => m.WebpHeicConverterWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
 export interface ToolWorkspaceProps {
   readonly toolId: string;
   readonly toolName: string;
@@ -271,6 +287,10 @@ export function ToolWorkspace({
             uploadConfig={uploadConfig}
           />
         );
+      case "exam-photo-maker":
+        return <ExamPhotoMakerWorkspace />;
+      case "webp-heic-converter":
+        return <WebpHeicConverterWorkspace />;
       default:
         break;
     }

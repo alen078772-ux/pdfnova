@@ -1,5 +1,11 @@
-const CACHE_NAME = "pdfnova-shell-v1";
-const SHELL_ASSETS = ["/", "/offline", "/icon.svg", "/pdf.worker.min.mjs"];
+const CACHE_NAME = "pdfnova-shell-v2";
+const SHELL_ASSETS = [
+  "/",
+  "/offline",
+  "/manifest.webmanifest",
+  "/icon.svg",
+  "/pdf.worker.min.mjs",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -45,25 +51,34 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Navigation requests: network-first with cached shell / offline fallback
+  // Navigation requests: network-first, caching visited app-shell pages, falling back to /offline
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request).catch(async () => {
-        const cached = await caches.match(request);
-        if (cached) {
-          return cached;
-        }
-        const offline = await caches.match("/offline");
-        return offline || Response.error();
-      })
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(async () => {
+          const cached = await caches.match(request);
+          if (cached) {
+            return cached;
+          }
+          const offline = await caches.match("/offline");
+          return offline || Response.error();
+        })
     );
     return;
   }
 
-  // Static app shell assets only
+  // Static app shell assets only (never cache user-generated blobs or documents)
   const isStaticShellAsset =
     url.pathname.startsWith("/_next/static/") ||
     url.pathname === "/icon.svg" ||
+    url.pathname === "/manifest.webmanifest" ||
     url.pathname === "/pdf.worker.min.mjs";
 
   if (!isStaticShellAsset) {
@@ -85,4 +100,3 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
-

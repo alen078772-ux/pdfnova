@@ -221,10 +221,36 @@ export const tools: readonly ToolDefinition[] = [
     href: "/passport-photo-sheet",
     category: "smart",
     icon: LayoutGrid,
-    keywords: ["passport", "photo", "print", "sheet", "a4", "copies"],
+    keywords: ["passport", "photo", "print", "sheet", "a4", "4x6", "copies"],
     color: CATEGORY_COLORS.smart,
     status: "available",
     popular: false,
+  },
+  {
+    id: "exam-photo-maker",
+    name: "Exam Photo Maker",
+    description:
+      "Crop portrait photos to exact pixel dimensions with an optional Name & Date strip.",
+    href: "/exam-photo-maker",
+    category: "smart",
+    icon: UserCheck,
+    keywords: ["exam", "photo", "ssc", "upsc", "name", "date", "strip", "crop"],
+    color: CATEGORY_COLORS.smart,
+    status: "available",
+    popular: true,
+  },
+  {
+    id: "webp-heic-converter",
+    name: "WebP / HEIC Converter",
+    description:
+      "Convert JPG, PNG, WebP, and HEIC/HEIF images locally with quality and transparency support.",
+    href: "/webp-heic-converter",
+    category: "image",
+    icon: RefreshCw,
+    keywords: ["webp", "heic", "heif", "jpg", "png", "convert", "image"],
+    color: CATEGORY_COLORS.image,
+    status: "available",
+    popular: true,
   },
 ];
 
