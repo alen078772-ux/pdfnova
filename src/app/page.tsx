@@ -18,11 +18,25 @@ export const metadata: Metadata = {
     url: "/",
     siteName: siteConfig.name,
     type: "website",
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: `${siteConfig.name} — ${siteConfig.tagline}`,
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: `${siteConfig.name} — ${siteConfig.tagline}`,
     description: siteConfig.description,
+    images: [
+      {
+        url: "/opengraph-image",
+        alt: `${siteConfig.name} — ${siteConfig.tagline}`,
+      },
+    ],
   },
 };
 

@@ -1,9 +1,13 @@
-const CACHE_NAME = "pdfnova-shell-v2";
+const CACHE_NAME = "pdfnova-shell-v3";
 const SHELL_ASSETS = [
   "/",
   "/offline",
   "/manifest.webmanifest",
   "/icon.svg",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-maskable-512.png",
+  "/apple-touch-icon.png",
   "/pdf.worker.min.mjs",
 ];
 
@@ -78,6 +82,10 @@ self.addEventListener("fetch", (event) => {
   const isStaticShellAsset =
     url.pathname.startsWith("/_next/static/") ||
     url.pathname === "/icon.svg" ||
+    url.pathname === "/icon-192.png" ||
+    url.pathname === "/icon-512.png" ||
+    url.pathname === "/icon-maskable-512.png" ||
+    url.pathname === "/apple-touch-icon.png" ||
     url.pathname === "/manifest.webmanifest" ||
     url.pathname === "/pdf.worker.min.mjs";
 
