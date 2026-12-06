@@ -83,9 +83,13 @@ npm run start
 
 ## Deployment Compatibility & Instructions
 
-- **Vercel:** Connect the repository, set `NEXT_PUBLIC_SITE_URL` in Project Settings → Environment Variables, and deploy with the default Next.js build (`npm run build`).
+- **Vercel (Recommended):**
+  1. Push the repository to GitHub/GitLab/Bitbucket and import it into Vercel, or deploy from your local machine using the Vercel CLI.
+  2. Set `NEXT_PUBLIC_SITE_URL` in **Project Settings → Environment Variables** (e.g. `https://your-domain.com`). If omitted on Vercel, `siteConfig.url` automatically falls back to `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL`.
+  3. Keep the default Next.js Framework Preset (`npm run build`).
+  4. `next.config.ts` applies security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), disables CDN caching on `/sw.js` (`no-cache, no-store, must-revalidate`), and caches `/pdf.worker.min.mjs`.
 - **Standard Node.js Hosting:** Requires Node.js `>= 20`, run `npm ci && npm run build`, set `NEXT_PUBLIC_SITE_URL`, and start with `npm run start` (port `3000` by default).
-- **Next.js App Router Production Mode:** All 16 tool routes are statically prerendered (`● (SSG)`) via `generateStaticParams()`. No database or server-side session state is required.
+- **Next.js App Router Production Mode:** All 18 tool routes are statically prerendered (`● (SSG)`) via `generateStaticParams()`. No database, API routes, or server-side session state are required.
 
 ## Known Limitations
 

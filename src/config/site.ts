@@ -13,6 +13,20 @@ export interface SiteConfig {
   readonly navLinks: readonly NavLink[];
 }
 
+function resolveSiteUrl(): string {
+  const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (explicit) {
+    return explicit.replace(/\/+$/, "");
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}`;
+  }
+  return "http://localhost:3000";
+}
+
 /**
  * Centralized site metadata and navigation configuration for PDFNova.
  */
@@ -24,7 +38,7 @@ export const siteConfig: SiteConfig = {
   footerDescription:
     "Free online PDF and image tools designed to make document tasks simple, fast and private.",
   defaultLanguage: "en",
-  url: process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
+  url: resolveSiteUrl(),
   navLinks: [
     { label: "All Tools", href: "/" },
     { label: "PDF Tools", href: "/#pdf-tools" },
