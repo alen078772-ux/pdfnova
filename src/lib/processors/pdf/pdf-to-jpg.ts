@@ -66,21 +66,25 @@ export async function pdfFileToJpg(
       const ctx = canvas.getContext("2d");
       if (!ctx) {
         disposeCanvas(canvas);
+        page.cleanup();
         throw new ProcessingError("Canvas 2D context is unavailable.");
       }
 
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      try {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      await page.render({ canvas, viewport }).promise;
-      const jpgBlob = await canvasToBlob(canvas, "image/jpeg", quality);
-      disposeCanvas(canvas);
-      page.cleanup();
+        await page.render({ canvas, viewport }).promise;
+        const jpgBlob = await canvasToBlob(canvas, "image/jpeg", quality);
 
-      return {
-        blob: jpgBlob,
-        filename: buildOutputFilename(file.name, "page-1", "jpg"),
-      };
+        return {
+          blob: jpgBlob,
+          filename: buildOutputFilename(file.name, "page-1", "jpg"),
+        };
+      } finally {
+        disposeCanvas(canvas);
+        page.cleanup();
+      }
     }
 
     const zip = new JSZip();
@@ -95,16 +99,21 @@ export async function pdfFileToJpg(
       const ctx = canvas.getContext("2d");
       if (!ctx) {
         disposeCanvas(canvas);
+        page.cleanup();
         throw new ProcessingError("Canvas 2D context is unavailable.");
       }
 
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      let jpgBlob: Blob;
+      try {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      await page.render({ canvas, viewport }).promise;
-      const jpgBlob = await canvasToBlob(canvas, "image/jpeg", quality);
-      disposeCanvas(canvas);
-      page.cleanup();
+        await page.render({ canvas, viewport }).promise;
+        jpgBlob = await canvasToBlob(canvas, "image/jpeg", quality);
+      } finally {
+        disposeCanvas(canvas);
+        page.cleanup();
+      }
 
       const jpgBuffer = await jpgBlob.arrayBuffer();
       zip.file(`${baseName}-page-${pageNum}.jpg`, jpgBuffer);

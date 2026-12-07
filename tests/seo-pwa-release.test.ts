@@ -1,0 +1,106 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { generateMetadata } from "@/app/[tool]/page";
+import manifest from "@/app/manifest";
+import robots from "@/app/robots";
+import sitemap from "@/app/sitemap";
+import { siteConfig } from "@/config/site";
+import { tools } from "@/config/tools";
+import { serializeJsonLd } from "@/lib/seo";
+
+describe("SEO & Sitemap completeness", () => {
+  it("sitemap includes homepage, all 18 tool routes, /privacy, and /terms without /offline", () => {
+    const entries = sitemap();
+    const urls = entries.map((entry) => entry.url);
+
+    expect(urls).toContain(siteConfig.url);
+    expect(urls).toContain(`${siteConfig.url}/privacy`);
+    expect(urls).toContain(`${siteConfig.url}/terms`);
+    expect(urls).not.toContain(`${siteConfig.url}/offline`);
+
+    for (const tool of tools) {
+      expect(urls).toContain(`${siteConfig.url}${tool.href}`);
+    }
+    expect(urls).toHaveLength(1 + tools.length + 2);
+  });
+
+  it("robots allows public crawling and points to KagojKit sitemap", () => {
+    const config = robots();
+    expect(config.sitemap).toBe(`${siteConfig.url}/sitemap.xml`);
+    expect(config.rules).toEqual({ userAgent: "*", allow: "/" });
+  });
+
+  it("generates unique title, description, canonical, and Open Graph metadata for every tool", async () => {
+    const seenTitles = new Set<string>();
+    const seenDescriptions = new Set<string>();
+
+    for (const tool of tools) {
+      const meta = await generateMetadata({
+        params: Promise.resolve({ tool: tool.id }),
+      });
+      expect(typeof meta.title).toBe("string");
+      expect(meta.title).toContain(siteConfig.name);
+      expect(meta.description).toBe(tool.description);
+      expect(meta.alternates?.canonical).toBe(tool.href);
+      expect(meta.openGraph?.url).toBe(tool.href);
+      expect(seenTitles.has(String(meta.title))).toBe(false);
+      expect(seenDescriptions.has(String(meta.description))).toBe(false);
+      seenTitles.add(String(meta.title));
+      seenDescriptions.add(String(meta.description));
+    }
+  });
+});
+
+describe("PWA Manifest & Service Worker safety", () => {
+  it("manifest exposes valid KagojKit metadata and existing icon assets", () => {
+    const m = manifest();
+    expect(m.name).toBe("KagojKit");
+    expect(m.short_name).toBe("KagojKit");
+    expect(m.start_url).toBe("/");
+    expect(m.display).toBe("standalone");
+    expect(m.theme_color).toBe("#059669");
+    expect(m.background_color).toBe("#f8fafc");
+
+    expect(m.icons && m.icons.length).toBeGreaterThanOrEqual(4);
+    for (const icon of m.icons ?? []) {
+      const iconPath = path.resolve(
+        process.cwd(),
+        "public",
+        icon.src.replace(/^\//, "")
+      );
+      expect(fs.existsSync(iconPath)).toBe(true);
+    }
+  });
+
+  it("public/sw.js enforces static-shell-only caching and never caches user blobs or cross-origin requests", () => {
+    const swContent = fs.readFileSync(
+      path.resolve(process.cwd(), "public/sw.js"),
+      "utf8"
+    );
+    expect(swContent).toContain('const CACHE_NAME = "kagojkit-shell-v1"');
+    expect(swContent).toContain('request.method !== "GET"');
+    expect(swContent).toContain("url.origin !== self.location.origin");
+    expect(swContent).toContain('url.pathname.startsWith("/_next/static/")');
+    expect(swContent).toContain('url.pathname === "/pdf.worker.min.mjs"');
+    expect(swContent).toContain('caches.match("/offline")');
+    expect(swContent).toContain("SKIP_WAITING");
+  });
+});
+
+describe("Structured data serialization", () => {
+  it("serializeJsonLd escapes '<' characters and produces valid JSON", () => {
+    const serialized = serializeJsonLd({
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      name: "KagojKit </script><script>alert(1)</script>",
+    });
+    expect(serialized).not.toContain("</script>");
+    expect(serialized).toContain("\\u003c/script>");
+    expect(JSON.parse(serialized)).toEqual({
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      name: "KagojKit </script><script>alert(1)</script>",
+    });
+  });
+});

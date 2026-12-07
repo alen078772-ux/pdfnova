@@ -3,6 +3,7 @@ import { ToolCard } from "@/components/home/ToolCard";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { toolSeoDetails } from "@/config/tool-faqs";
 import { getToolById } from "@/config/tools";
+import { serializeJsonLd } from "@/lib/seo";
 import type { ToolDefinition } from "@/types/tool";
 
 export interface ToolSeoSectionsProps {
@@ -43,7 +44,7 @@ export function ToolSeoSections({ tool }: ToolSeoSectionsProps) {
       {faqSchema ? (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqSchema) }}
         />
       ) : null}
 

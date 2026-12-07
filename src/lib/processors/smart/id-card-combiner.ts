@@ -222,6 +222,6 @@ export async function combineIdCardToPdf(
 
   return {
     blob: pdfBlob,
-    filename: `pdfnova-id-card-a4-${options.orientation}.pdf`,
+    filename: `kagojkit-id-card-a4-${options.orientation}.pdf`,
   };
 }

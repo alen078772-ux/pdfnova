@@ -290,7 +290,7 @@ export function ToolWorkspace({
       case "exam-photo-maker":
         return <ExamPhotoMakerWorkspace />;
       case "webp-heic-converter":
-        return <WebpHeicConverterWorkspace />;
+        return <WebpHeicConverterWorkspace uploadConfig={uploadConfig} />;
       default:
         break;
     }

@@ -16,34 +16,34 @@ const footerColumns: readonly FooterColumn[] = [
   {
     title: "PDF Tools",
     items: [
-      { label: "Merge PDF" },
-      { label: "Split PDF" },
-      { label: "Rotate PDF" },
-      { label: "PDF to JPG" },
+      { label: "Merge PDF", href: "/merge-pdf" },
+      { label: "Split PDF", href: "/split-pdf" },
+      { label: "Rotate PDF", href: "/rotate-pdf" },
+      { label: "PDF to JPG", href: "/pdf-to-jpg" },
     ],
   },
   {
     title: "Image Tools",
     items: [
-      { label: "Resize Image to KB" },
-      { label: "JPG to PDF" },
-      { label: "Image Converter" },
+      { label: "Resize Image to KB", href: "/resize-image-kb" },
+      { label: "JPG to PDF", href: "/jpg-to-pdf" },
+      { label: "Image Converter", href: "/image-converter" },
     ],
   },
   {
     title: "Smart Tools",
     items: [
-      { label: "Photo & Signature Maker" },
-      { label: "ID Card Combiner" },
-      { label: "Passport Photo Sheet" },
+      { label: "Photo & Signature Maker", href: "/photo-signature-maker" },
+      { label: "ID Card Combiner", href: "/id-card-combiner" },
+      { label: "Passport Photo Sheet", href: "/passport-photo-sheet" },
     ],
   },
   {
     title: "Company",
     items: [
       { label: "About", href: "/#about" },
-      { label: "Privacy Policy" },
-      { label: "Terms of Service" },
+      { label: "Privacy Policy", href: "/privacy" },
+      { label: "Terms of Service", href: "/terms" },
     ],
   },
 ];

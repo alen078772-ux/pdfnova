@@ -1,4 +1,4 @@
-const CACHE_NAME = "pdfnova-shell-v3";
+const CACHE_NAME = "kagojkit-shell-v1";
 const SHELL_ASSETS = [
   "/",
   "/offline",

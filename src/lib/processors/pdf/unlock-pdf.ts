@@ -84,16 +84,21 @@ export async function unlockPdfFile(
       const ctx = canvas.getContext("2d");
       if (!ctx) {
         disposeCanvas(canvas);
+        page.cleanup();
         throw new ProcessingError("Canvas 2D context is unavailable.");
       }
 
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      let jpgBlob: Blob;
+      try {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      await page.render({ canvas, viewport: renderViewport }).promise;
-      const jpgBlob = await canvasToBlob(canvas, "image/jpeg", 0.92);
-      disposeCanvas(canvas);
-      page.cleanup();
+        await page.render({ canvas, viewport: renderViewport }).promise;
+        jpgBlob = await canvasToBlob(canvas, "image/jpeg", 0.92);
+      } finally {
+        disposeCanvas(canvas);
+        page.cleanup();
+      }
 
       const jpgBytes = new Uint8Array(await jpgBlob.arrayBuffer());
       const embedded = await outDoc.embedJpg(jpgBytes);

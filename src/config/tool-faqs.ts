@@ -9,7 +9,7 @@ export interface ToolSeoDetail {
 }
 
 /**
- * Tool-specific FAQs and related tool links for all 16 PDFNova tools.
+ * Tool-specific FAQs and related tool links for all 18 KagojKit tools.
  */
 export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
   "merge-pdf": {
@@ -67,7 +67,7 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
       {
         question: "What happens if I try to delete every page?",
         answer:
-          "PDFNova prevents creating an empty PDF and displays an error if all pages are marked for removal.",
+          "KagojKit prevents creating an empty PDF and displays an error if all pages are marked for removal.",
       },
     ],
     relatedToolIds: ["split-pdf", "rotate-pdf", "merge-pdf"],
@@ -122,7 +122,7 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
       {
         question: "Can Unlock PDF remove a password I do not know?",
         answer:
-          "No. You must enter the document's authorized password. PDFNova never bypasses or cracks passwords.",
+          "No. You must enter the document's authorized password. KagojKit never bypasses or cracks passwords.",
       },
       {
         question: "How is the unlocked PDF generated?",
@@ -202,7 +202,7 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
       {
         question: "What happens if my target KB is too small?",
         answer:
-          "PDFNova warns you when aggressive quality reduction is needed or when the target cannot be met without unreadable output.",
+          "KagojKit warns you when aggressive quality reduction is needed or when the target cannot be met without unreadable output.",
       },
     ],
     relatedToolIds: ["resize-image-kb", "merge-pdf", "pdf-to-jpg"],
@@ -272,7 +272,7 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
       {
         question: "How does HEIC/HEIF conversion work in the browser?",
         answer:
-          "When you select a HEIC or HEIF file, PDFNova lazy-loads heic2any locally in your browser to decode it before exporting to WebP, JPG, or PNG. Some newer or proprietary HEIC variants may not be supported by all browsers.",
+          "When you select a HEIC or HEIF file, KagojKit lazy-loads heic2any locally in your browser to decode it before exporting to WebP, JPG, or PNG. Some newer or proprietary HEIC variants may not be supported by all browsers.",
       },
       {
         question: "Is transparency preserved when converting images?",

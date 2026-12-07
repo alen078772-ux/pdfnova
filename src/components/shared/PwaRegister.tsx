@@ -106,7 +106,7 @@ export function PwaRegister() {
         aria-live="polite"
         className="fixed right-4 bottom-4 z-50 flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm text-card-foreground shadow-lg"
       >
-        <span>A new version of PDFNova is available.</span>
+        <span>A new version of KagojKit is available.</span>
         <button
           type="button"
           onClick={() => waitingWorker.postMessage({ type: "SKIP_WAITING" })}
@@ -134,7 +134,7 @@ export function PwaRegister() {
         aria-label="Install application"
         className="fixed right-4 bottom-4 z-50 flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm text-card-foreground shadow-lg"
       >
-        <span>Install PDFNova for quick access</span>
+        <span>Install KagojKit for quick access</span>
         <button
           type="button"
           onClick={handleInstall}

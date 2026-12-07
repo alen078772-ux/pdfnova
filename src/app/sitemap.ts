@@ -19,6 +19,21 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: tool.popular ? 0.9 : 0.8,
   }));
 
-  return [homeEntry, ...toolEntries];
+  const legalEntries: MetadataRoute.Sitemap = [
+    {
+      url: `${siteConfig.url}/privacy`,
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 0.4,
+    },
+    {
+      url: `${siteConfig.url}/terms`,
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 0.4,
+    },
+  ];
+
+  return [homeEntry, ...toolEntries, ...legalEntries];
 }
 

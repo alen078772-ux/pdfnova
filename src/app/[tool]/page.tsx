@@ -6,6 +6,7 @@ import { ToolWorkspace } from "@/components/tools/ToolWorkspace";
 import { siteConfig } from "@/config/site";
 import { getToolUploadConfig } from "@/config/tool-configs";
 import { getToolById, tools } from "@/config/tools";
+import { serializeJsonLd } from "@/lib/seo";
 
 interface ToolPageProps {
   readonly params: Promise<{ tool: string }>;
@@ -74,8 +75,50 @@ export default async function ToolPage({ params }: ToolPageProps) {
 
   const uploadConfig = getToolUploadConfig(toolDef.id);
 
+  const breadcrumbSchema = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        name: siteConfig.name,
+        item: siteConfig.url,
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: toolDef.name,
+        item: `${siteConfig.url}${toolDef.href}`,
+      },
+    ],
+  };
+
+  const softwareAppSchema = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: `${toolDef.name} — ${siteConfig.name}`,
+    description: toolDef.description,
+    url: `${siteConfig.url}${toolDef.href}`,
+    applicationCategory: "UtilitiesApplication",
+    operatingSystem: "Any (Web Browser)",
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "USD",
+    },
+  };
+
   return (
     <ToolPageLayout tool={toolDef}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbSchema) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(softwareAppSchema) }}
+      />
       <ToolWorkspace
         toolId={toolDef.id}
         toolName={toolDef.name}

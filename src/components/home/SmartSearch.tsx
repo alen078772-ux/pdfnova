@@ -16,7 +16,7 @@ const CATEGORY_LABELS: Record<ToolCategory, string> = {
 };
 
 /**
- * Client-side instant search across all registered PDFNova tools with keyboard navigation.
+ * Client-side instant search across all registered KagojKit tools with keyboard navigation.
  */
 export function SmartSearch() {
   const router = useRouter();

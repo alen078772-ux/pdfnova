@@ -1,12 +1,16 @@
 "use client";
 
+import JSZip from "jszip";
 import {
   canvasToBlob,
   decodeImageFile,
   disposeCanvas,
 } from "@/lib/processors/shared/canvas";
-import { ProcessingError } from "@/lib/processors/shared/errors";
-import { buildOutputFilename } from "@/lib/processors/shared/files";
+import { ProcessingError, getErrorMessage } from "@/lib/processors/shared/errors";
+import {
+  buildOutputFilename,
+  sanitizeBaseName,
+} from "@/lib/processors/shared/files";
 import type { ProcessingResult } from "@/types/file-tool";
 
 export type TargetImageFormat = "image/webp" | "image/jpeg" | "image/png";
@@ -25,11 +29,115 @@ export interface WebpHeicConvertResult extends ProcessingResult {
   readonly outputBytes: number;
 }
 
+export interface BatchItemResult {
+  readonly id: string;
+  readonly sourceName: string;
+  readonly sourceBytes: number;
+  readonly status: "success" | "error";
+  readonly result?: WebpHeicConvertResult;
+  readonly zipFilename?: string;
+  readonly error?: string;
+}
+
+export interface BatchConvertProgress {
+  readonly completed: number;
+  readonly total: number;
+  readonly currentFile: string;
+}
+
+export interface BatchConvertOptions extends WebpHeicConvertOptions {
+  readonly maxFiles?: number;
+  readonly maxFileSizeBytes?: number;
+  readonly onProgress?: (progress: BatchConvertProgress) => void;
+  readonly convertFile?: (
+    file: File,
+    options: WebpHeicConvertOptions
+  ) => Promise<WebpHeicConvertResult>;
+}
+
+export interface BatchConvertSummary {
+  readonly total: number;
+  readonly succeeded: number;
+  readonly failed: number;
+  readonly items: readonly BatchItemResult[];
+  readonly zipResult: ProcessingResult | null;
+}
+
 const FORMAT_EXT: Record<TargetImageFormat, string> = {
   "image/webp": "webp",
   "image/jpeg": "jpg",
   "image/png": "png",
 };
+
+const SUPPORTED_INPUT_EXTENSIONS = new Set([
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".webp",
+  ".heic",
+  ".heif",
+]);
+
+const SUPPORTED_INPUT_MIMES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+]);
+
+/**
+ * Validate whether a target MIME type is supported for conversion output.
+ */
+export function isTargetImageFormat(value: string): value is TargetImageFormat {
+  return (
+    value === "image/webp" || value === "image/jpeg" || value === "image/png"
+  );
+}
+
+/**
+ * Validate whether a file has a supported input extension or MIME type.
+ */
+export function isSupportedWebpHeicInput(file: {
+  readonly name: string;
+  readonly type: string;
+}): boolean {
+  const lowerName = file.name.toLowerCase();
+  const dotIndex = lowerName.lastIndexOf(".");
+  const ext = dotIndex >= 0 ? lowerName.slice(dotIndex) : "";
+  const mime = file.type.toLowerCase();
+  return SUPPORTED_INPUT_EXTENSIONS.has(ext) || SUPPORTED_INPUT_MIMES.has(mime);
+}
+
+/**
+ * Generate a unique, predictable filename for batch outputs and ZIP entries.
+ */
+export function buildUniqueBatchOutputFilename(
+  originalFilename: string,
+  targetFormat: TargetImageFormat,
+  usedNames: Set<string>
+): string {
+  const ext = FORMAT_EXT[targetFormat];
+  const baseCandidate = buildOutputFilename(originalFilename, "converted", ext);
+  const lowerBase = baseCandidate.toLowerCase();
+
+  if (!usedNames.has(lowerBase)) {
+    usedNames.add(lowerBase);
+    return baseCandidate;
+  }
+
+  const cleanBase = sanitizeBaseName(originalFilename);
+  let counter = 2;
+  while (true) {
+    const candidate = `${cleanBase}-converted-${counter}.${ext}`;
+    const lowerCandidate = candidate.toLowerCase();
+    if (!usedNames.has(lowerCandidate)) {
+      usedNames.add(lowerCandidate);
+      return candidate;
+    }
+    counter += 1;
+  }
+}
 
 /**
  * Determine whether a File looks like a HEIC/HEIF image based on extension or MIME type.
@@ -153,5 +261,162 @@ export async function convertWebpOrHeicFile(
     disposeCanvas(canvas);
     decoded.release();
   }
+}
+
+/**
+ * Package successful non-empty batch conversion results into a single ZIP archive.
+ * Returns null if no successful outputs exist.
+ */
+export async function createZipFromBatchResults(
+  items: readonly BatchItemResult[],
+  targetFormat: TargetImageFormat
+): Promise<ProcessingResult | null> {
+  const successfulItems = items.filter(
+    (item): item is BatchItemResult & { result: WebpHeicConvertResult } =>
+      item.status === "success" &&
+      Boolean(item.result) &&
+      (item.result?.blob.size ?? 0) > 0
+  );
+
+  if (successfulItems.length === 0) {
+    return null;
+  }
+
+  const zip = new JSZip();
+  const usedNames = new Set<string>();
+
+  for (const item of successfulItems) {
+    const entryName =
+      item.zipFilename && !usedNames.has(item.zipFilename.toLowerCase())
+        ? (usedNames.add(item.zipFilename.toLowerCase()), item.zipFilename)
+        : buildUniqueBatchOutputFilename(
+            item.sourceName,
+            targetFormat,
+            usedNames
+          );
+
+    const buffer = await item.result.blob.arrayBuffer();
+    if (buffer.byteLength > 0) {
+      zip.file(entryName, buffer);
+    }
+  }
+
+  const zipBlob = await zip.generateAsync({ type: "blob" });
+  if (zipBlob.size === 0) {
+    return null;
+  }
+
+  const ext = FORMAT_EXT[targetFormat];
+  return {
+    blob: zipBlob,
+    filename: `kagojkit-webp-heic-converted-${ext}.zip`,
+  };
+}
+
+/**
+ * Convert multiple JPG, PNG, WebP, or HEIC/HEIF images sequentially in the browser.
+ * Failed files are recorded individually without invalidating successful conversions.
+ */
+export async function convertWebpOrHeicBatch(
+  files: readonly File[],
+  options: BatchConvertOptions
+): Promise<BatchConvertSummary> {
+  if (files.length === 0) {
+    throw new ProcessingError("Select at least one image to convert.");
+  }
+
+  if (!isTargetImageFormat(options.outputFormat)) {
+    throw new ProcessingError(
+      `Unsupported target format "${options.outputFormat}".`
+    );
+  }
+
+  if (options.maxFiles && files.length > options.maxFiles) {
+    throw new ProcessingError(
+      `You can convert up to ${options.maxFiles} files in one batch.`
+    );
+  }
+
+  const convertSingle = options.convertFile ?? convertWebpOrHeicFile;
+  const usedNames = new Set<string>();
+  const items: BatchItemResult[] = [];
+
+  for (let i = 0; i < files.length; i += 1) {
+    const file = files[i];
+    const id = `${i}-${file.name}`;
+    options.onProgress?.({
+      completed: i,
+      total: files.length,
+      currentFile: file.name,
+    });
+
+    try {
+      if (!isSupportedWebpHeicInput(file)) {
+        throw new ProcessingError(
+          `"${file.name}" is not a supported JPG, PNG, WebP, or HEIC/HEIF image.`
+        );
+      }
+      if (file.size === 0) {
+        throw new ProcessingError(`"${file.name}" is empty (0 bytes).`);
+      }
+      if (options.maxFileSizeBytes && file.size > options.maxFileSizeBytes) {
+        throw new ProcessingError(
+          `"${file.name}" exceeds the per-file size limit.`
+        );
+      }
+
+      const result = await convertSingle(file, {
+        outputFormat: options.outputFormat,
+        quality: options.quality,
+      });
+
+      const uniqueName = buildUniqueBatchOutputFilename(
+        file.name,
+        options.outputFormat,
+        usedNames
+      );
+
+      items.push({
+        id,
+        sourceName: file.name,
+        sourceBytes: file.size,
+        status: "success",
+        result: {
+          ...result,
+          filename: uniqueName,
+        },
+        zipFilename: uniqueName,
+      });
+    } catch (error) {
+      items.push({
+        id,
+        sourceName: file.name,
+        sourceBytes: file.size,
+        status: "error",
+        error: getErrorMessage(error, `Failed to convert "${file.name}".`),
+      });
+    }
+  }
+
+  options.onProgress?.({
+    completed: files.length,
+    total: files.length,
+    currentFile: "",
+  });
+
+  const succeeded = items.filter((item) => item.status === "success").length;
+  const failed = items.length - succeeded;
+  const zipResult =
+    items.length > 1 && succeeded > 0
+      ? await createZipFromBatchResults(items, options.outputFormat)
+      : null;
+
+  return {
+    total: items.length,
+    succeeded,
+    failed,
+    items,
+    zipResult,
+  };
 }
 

@@ -44,7 +44,7 @@ const whyFeatures = [
   {
     title: "Privacy-First Browser Processing",
     description:
-      "PDFNova is designed around 100% client-side execution so your documents and photos are intended to stay on your own device.",
+      "KagojKit is designed around 100% client-side execution so your documents and photos are intended to stay on your own device.",
     icon: ShieldCheck,
     accentClass: "text-accent-privacy bg-accent-privacy/10",
   },
@@ -58,7 +58,7 @@ const whyFeatures = [
   {
     title: "Everyday & Form-Ready Utilities",
     description:
-      "From merging PDFs to resizing photos to exact KB limits and preparing passport sheets, all 16 utilities live in one place.",
+      "From merging PDFs to resizing photos to exact KB limits and preparing passport sheets, all 18 utilities live in one place.",
     icon: Layers,
     accentClass: "text-accent-smart bg-accent-smart/10",
   },
@@ -171,7 +171,7 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Why PDFNova Section */}
+      {/* Why KagojKit Section */}
       <section
         id="about"
         aria-labelledby="about-heading"
@@ -181,7 +181,7 @@ export default function Home() {
           <div className="space-y-1.5">
             <span className="text-label inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-primary">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              Why PDFNova
+              Why KagojKit
             </span>
             <h2 id="about-heading" className="heading-section text-card-foreground">
               Designed for Privacy, Speed, and Everyday Simplicity

@@ -211,7 +211,7 @@ export async function processPhotoAndSignature(
 
   return {
     blob: zipBlob,
-    filename: "pdfnova-photo-signature.zip",
+    filename: "kagojkit-photo-signature.zip",
   };
 }
 

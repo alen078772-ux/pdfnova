@@ -1,6 +1,6 @@
-# PDFNova
+# KagojKit
 
-Your All-in-One PDF & Image Toolkit — 100% client-side, privacy-first document and image utilities running directly in your browser.
+Your Files. Your Tools. Your Privacy. — 100% client-side, privacy-first document and image utilities running directly in your browser.
 
 ## Features & All 18 Tool Routes
 
@@ -23,7 +23,7 @@ Your All-in-One PDF & Image Toolkit — 100% client-side, privacy-first document
 | --- | --- | --- |
 | Resize Image to KB | `/resize-image-kb` | Iterative Canvas compression to KB/MB presets/custom sizes with before/after preview |
 | Image Format Converter | `/image-converter` | Single or batch (ZIP) conversion among JPG, PNG, and WebP |
-| WebP / HEIC Converter | `/webp-heic-converter` | Convert JPG, PNG, WebP, and HEIC/HEIF (`heic2any`) locally |
+| WebP / HEIC Converter | `/webp-heic-converter` | Single or batch (ZIP) conversion of JPG, PNG, WebP, and HEIC/HEIF (`heic2any`) locally |
 
 ### Smart Tools (5)
 | Tool | Route | Description |
@@ -52,9 +52,16 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 ### Validation Commands
 
 ```bash
+npm test
 npm run lint
 npx tsc --noEmit
 npm run build
+```
+
+To run the Playwright browser smoke suite against a running local production server (`npm run start -- -p 3108`), ensure Python Playwright is installed and run:
+
+```bash
+py -3.14 tests/browser_smoke.py
 ```
 
 ## Environment Configuration
@@ -62,7 +69,7 @@ npm run build
 Copy `.env.example` to `.env.local` and set your production URL:
 
 ```bash
-NEXT_PUBLIC_SITE_URL=https://your-domain.com
+NEXT_PUBLIC_SITE_URL=https://kagojkit.in
 ```
 
 This value drives `metadataBase`, canonical URLs, Open Graph URLs, `/sitemap.xml`, and `/robots.txt`.
@@ -76,24 +83,24 @@ npm run start
 
 ## PWA & Offline App Shell
 
-- **Installable Manifest:** Served at `/manifest.webmanifest` with `/icon.svg`.
-- **Safe Service Worker (`public/sw.js`):** Registered in production via `PwaRegister`. Caches only same-origin static shell assets (`/_next/static/`, `/icon.svg`, `/pdf.worker.min.mjs`, `/`, `/offline`). Never caches `blob:` URLs, `POST` requests, user-uploaded files, or generated documents.
-- **Offline Fallback:** Uncached navigation requests fall back to `/offline` when offline.
+- **Installable Manifest:** Served at `/manifest.webmanifest` with `/icon-192.png`, `/icon-512.png`, `/icon-maskable-512.png`, and `/icon.svg`.
+- **Safe Service Worker (`public/sw.js`):** Uses `kagojkit-shell-v1` and is registered in production via `PwaRegister`. Caches only same-origin static shell assets (`/_next/static/`, `/icon.svg`, `/icon-192.png`, `/icon-512.png`, `/icon-maskable-512.png`, `/apple-touch-icon.png`, `/manifest.webmanifest`, `/pdf.worker.min.mjs`, `/`, `/offline`). Never caches `blob:` URLs, `POST` requests, user-uploaded files, or generated documents.
+- **Offline Fallback & Limitations:** Uncached navigation requests fall back to `/offline` when offline. Tools and static routes work offline only if their page and static chunks were previously cached while online; unvisited routes show `/offline` until connectivity returns.
 - **Updates:** When a new Service Worker is waiting, an in-app update banner prompts the user to reload safely.
 
 ## Deployment Compatibility & Instructions
 
 - **Vercel (Recommended):**
   1. Push the repository to GitHub/GitLab/Bitbucket and import it into Vercel, or deploy from your local machine using the Vercel CLI.
-  2. Set `NEXT_PUBLIC_SITE_URL` in **Project Settings → Environment Variables** (e.g. `https://your-domain.com`). If omitted on Vercel, `siteConfig.url` automatically falls back to `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL`.
+  2. Set `NEXT_PUBLIC_SITE_URL` in **Project Settings → Environment Variables** (e.g. `https://kagojkit.in`). If omitted on Vercel, `siteConfig.url` automatically falls back to `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL`.
   3. Keep the default Next.js Framework Preset (`npm run build`).
   4. `next.config.ts` applies security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), disables CDN caching on `/sw.js` (`no-cache, no-store, must-revalidate`), and caches `/pdf.worker.min.mjs`.
 - **Standard Node.js Hosting:** Requires Node.js `>= 20`, run `npm ci && npm run build`, set `NEXT_PUBLIC_SITE_URL`, and start with `npm run start` (port `3000` by default).
-- **Next.js App Router Production Mode:** All 18 tool routes are statically prerendered (`● (SSG)`) via `generateStaticParams()`. No database, API routes, or server-side session state are required.
+- **Next.js App Router Production Mode (`output: "export"` not enabled):** All 18 tool routes (`● (SSG)`) and metadata/legal routes are statically prerendered during `next build`. `output: "export"` is intentionally not enabled because `next.config.ts` custom `headers()` and `opengraph-image` metadata generation require standard Next.js production hosting (Vercel or `next start`). No database, API routes, or server-side session state are used.
 
 ## Known Limitations
 
 - **Protect PDF:** Uses RC4 128-bit standard PDF encryption (`PDFDocEncoding` / ASCII-Latin passwords). AES-256 encryption and re-encrypting already-encrypted PDFs are not supported.
 - **Unlock PDF & Compress PDF to KB:** Re-render pages via `pdfjs-dist` + Canvas into JPEG-backed PDF pages (vector text is rasterized). Unlock PDF requires the document's authorized password.
-- **Image Format Converter:** Supports JPG, PNG, and WebP via native browser Canvas codecs; HEIC/HEIF is not supported without a dedicated decoder.
-- **Exact KB Targets:** Lossless PNG output and extreme KB targets may not be physically reachable; PDFNova reports the closest achievable output size honestly.
+- **Image Format Converter:** Supports JPG, PNG, and WebP via native browser Canvas codecs; HEIC/HEIF conversion is supported through the dedicated `/webp-heic-converter` tool using its local `heic2any` decoder.
+- **Exact KB Targets:** Lossless PNG output and extreme KB targets may not be physically reachable; KagojKit reports the closest achievable output size honestly.

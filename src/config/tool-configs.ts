@@ -174,12 +174,13 @@ export const toolUploadConfigs: Readonly<Record<string, ToolUploadConfig>> = {
       "image/heif",
     ],
     acceptExtensions: [".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"],
-    multiple: false,
+    multiple: true,
+    maxFiles: 25,
     maxFileSizeBytes: 25 * MB,
     uploadInstruction:
-      "Select or drop a JPG, PNG, WebP, or HEIC/HEIF image to convert locally.",
+      "Select or drop one or more JPG, PNG, WebP, or HEIC/HEIF images to convert locally.",
     inputGuidance:
-      "Accepted formats: JPG, PNG, WebP, HEIC, HEIF up to 25 MB. HEIC decoding runs in your browser via heic2any.",
+      "Accepted formats: JPG, PNG, WebP, HEIC, HEIF (up to 25 files, 25 MB each). HEIC decoding runs in your browser via heic2any.",
   },
 };
 

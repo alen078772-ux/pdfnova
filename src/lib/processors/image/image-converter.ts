@@ -108,7 +108,7 @@ export async function convertImageFiles(
 
   return {
     blob: zipBlob,
-    filename: `pdfnova-converted-images-${ext}.zip`,
+    filename: `kagojkit-converted-images-${ext}.zip`,
   };
 }
 

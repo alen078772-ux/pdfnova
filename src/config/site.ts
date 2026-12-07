@@ -24,15 +24,15 @@ function resolveSiteUrl(): string {
   if (process.env.VERCEL_URL) {
     return `https://${process.env.VERCEL_URL}`;
   }
-  return "http://localhost:3000";
+  return "https://kagojkit.in";
 }
 
 /**
- * Centralized site metadata and navigation configuration for PDFNova.
+ * Centralized site metadata and navigation configuration for KagojKit.
  */
 export const siteConfig: SiteConfig = {
-  name: "PDFNova",
-  tagline: "Your All-in-One PDF & Image Toolkit",
+  name: "KagojKit",
+  tagline: "Your Files. Your Tools. Your Privacy.",
   description:
     "Fast, private, 100% client-side PDF and image utilities right in your browser.",
   footerDescription:
@@ -43,6 +43,7 @@ export const siteConfig: SiteConfig = {
     { label: "All Tools", href: "/" },
     { label: "PDF Tools", href: "/#pdf-tools" },
     { label: "Image Tools", href: "/#image-tools" },
+    { label: "Smart Tools", href: "/#smart-tools" },
     { label: "About", href: "/#about" },
   ],
 };

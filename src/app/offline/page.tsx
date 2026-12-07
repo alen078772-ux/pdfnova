@@ -1,5 +1,16 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { WifiOff } from "lucide-react";
+import { siteConfig } from "@/config/site";
+
+export const metadata: Metadata = {
+  title: `Offline — ${siteConfig.name}`,
+  description: `Offline fallback page for ${siteConfig.name}.`,
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 export default function OfflinePage() {
   return (
@@ -17,7 +28,7 @@ export default function OfflinePage() {
         </p>
         <p className="text-xs text-muted-foreground">
           Note: User files and generated documents are never cached by the
-          service worker. On Safari/iOS, install PDFNova via Share &rarr; Add to
+          service worker. On Safari/iOS, install KagojKit via Share &rarr; Add to
           Home Screen.
         </p>
         <div className="pt-2">

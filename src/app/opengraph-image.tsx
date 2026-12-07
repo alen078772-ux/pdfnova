@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "PDFNova — Your All-in-One PDF & Image Toolkit";
+export const alt = "KagojKit — Your Files. Your Tools. Your Privacy.";
 export const size = {
   width: 1200,
   height: 630,
@@ -8,7 +8,7 @@ export const size = {
 export const contentType = "image/png";
 
 /**
- * Generates the 1200x630 Open Graph / Twitter social preview card for PDFNova.
+ * Generates the 1200x630 Open Graph / Twitter social preview card for KagojKit.
  */
 export default function OpenGraphImage() {
   return new ImageResponse(
@@ -22,8 +22,8 @@ export default function OpenGraphImage() {
           justifyContent: "space-between",
           padding: "64px 72px",
           background:
-            "linear-gradient(135deg, #090d16 0%, #111827 55%, #1e1b4b 100%)",
-          color: "#f8fafc",
+            "linear-gradient(135deg, #f8fafc 0%, #ecfdf5 55%, #d1fae5 100%)",
+          color: "#0f172a",
           fontFamily: "sans-serif",
         }}
       >
@@ -37,28 +37,29 @@ export default function OpenGraphImage() {
           <div style={{ display: "flex", alignItems: "center", gap: "18px" }}>
             <div
               style={{
-                width: "60px",
-                height: "60px",
+                width: "62px",
+                height: "62px",
                 borderRadius: "16px",
-                backgroundColor: "#4f46e5",
+                backgroundColor: "#059669",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                fontSize: "28px",
+                fontSize: "30px",
                 fontWeight: 800,
                 color: "#ffffff",
               }}
             >
-              P
+              K
             </div>
             <span
               style={{
-                fontSize: "34px",
-                fontWeight: 700,
+                fontSize: "36px",
+                fontWeight: 800,
                 letterSpacing: "-0.02em",
+                color: "#0f172a",
               }}
             >
-              PDFNova
+              KagojKit
             </span>
           </div>
 
@@ -68,11 +69,11 @@ export default function OpenGraphImage() {
               alignItems: "center",
               padding: "10px 20px",
               borderRadius: "999px",
-              backgroundColor: "rgba(34, 197, 94, 0.14)",
-              border: "1px solid rgba(74, 222, 128, 0.35)",
-              color: "#4ade80",
+              backgroundColor: "rgba(5, 150, 105, 0.12)",
+              border: "1px solid rgba(5, 150, 105, 0.35)",
+              color: "#047857",
               fontSize: "20px",
-              fontWeight: 600,
+              fontWeight: 700,
             }}
           >
             100% Private • Browser-Based Processing
@@ -87,14 +88,15 @@ export default function OpenGraphImage() {
               lineHeight: 1.12,
               letterSpacing: "-0.03em",
               maxWidth: "960px",
+              color: "#0f172a",
             }}
           >
-            Your All-in-One PDF &amp; Image Toolkit
+            Your Files. Your Tools. Your Privacy.
           </div>
           <div
             style={{
               fontSize: "26px",
-              color: "#94a3b8",
+              color: "#475569",
               lineHeight: 1.4,
               maxWidth: "880px",
             }}
@@ -109,15 +111,16 @@ export default function OpenGraphImage() {
             display: "flex",
             gap: "16px",
             fontSize: "20px",
-            color: "#cbd5e1",
+            fontWeight: 600,
+            color: "#065f46",
           }}
         >
           <span
             style={{
               padding: "8px 18px",
               borderRadius: "12px",
-              backgroundColor: "rgba(255,255,255,0.06)",
-              border: "1px solid rgba(255,255,255,0.12)",
+              backgroundColor: "#ffffff",
+              border: "1px solid #a7f3d0",
             }}
           >
             10 PDF Tools
@@ -126,8 +129,8 @@ export default function OpenGraphImage() {
             style={{
               padding: "8px 18px",
               borderRadius: "12px",
-              backgroundColor: "rgba(255,255,255,0.06)",
-              border: "1px solid rgba(255,255,255,0.12)",
+              backgroundColor: "#ffffff",
+              border: "1px solid #a7f3d0",
             }}
           >
             3 Image Tools
@@ -136,8 +139,8 @@ export default function OpenGraphImage() {
             style={{
               padding: "8px 18px",
               borderRadius: "12px",
-              backgroundColor: "rgba(255,255,255,0.06)",
-              border: "1px solid rgba(255,255,255,0.12)",
+              backgroundColor: "#ffffff",
+              border: "1px solid #a7f3d0",
             }}
           >
             5 Smart Tools
@@ -150,4 +153,3 @@ export default function OpenGraphImage() {
     }
   );
 }
-
