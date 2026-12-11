@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { AdSlot } from "@/components/ads/AdSlot";
 import { ToolPageLayout } from "@/components/tools/ToolPageLayout";
 import { ToolSeoSections } from "@/components/tools/ToolSeoSections";
 import { ToolWorkspace } from "@/components/tools/ToolWorkspace";
@@ -125,6 +126,7 @@ export default async function ToolPage({ params }: ToolPageProps) {
         toolStatus={toolDef.status}
         uploadConfig={uploadConfig}
       />
+      <AdSlot slot="toolResult" />
       <ToolSeoSections tool={toolDef} />
     </ToolPageLayout>
   );

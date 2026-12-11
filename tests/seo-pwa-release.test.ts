@@ -15,6 +15,11 @@ describe("SEO & Sitemap completeness", () => {
     const urls = entries.map((entry) => entry.url);
 
     expect(urls).toContain(siteConfig.url);
+    expect(urls).toContain(`${siteConfig.url}/document-studio`);
+    expect(urls).toContain(`${siteConfig.url}/help`);
+    expect(urls).toContain(`${siteConfig.url}/tutorials`);
+    expect(urls).toContain(`${siteConfig.url}/software`);
+    expect(urls).toContain(`${siteConfig.url}/donate`);
     expect(urls).toContain(`${siteConfig.url}/privacy`);
     expect(urls).toContain(`${siteConfig.url}/terms`);
     expect(urls).not.toContain(`${siteConfig.url}/offline`);
@@ -22,7 +27,7 @@ describe("SEO & Sitemap completeness", () => {
     for (const tool of tools) {
       expect(urls).toContain(`${siteConfig.url}${tool.href}`);
     }
-    expect(urls).toHaveLength(1 + tools.length + 2);
+    expect(urls).toHaveLength(1 + tools.length + 7);
   });
 
   it("robots allows public crawling and points to KagojKit sitemap", () => {

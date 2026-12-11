@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { AdConsentBanner } from "@/components/ads/AdConsentBanner";
+import { AdSenseScript } from "@/components/ads/AdSenseScript";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { PwaRegister } from "@/components/shared/PwaRegister";
@@ -108,6 +110,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <main className="flex-1">{children}</main>
           <Footer />
           <PwaRegister />
+          <AdConsentBanner />
+          <AdSenseScript />
         </ThemeProvider>
       </body>
     </html>

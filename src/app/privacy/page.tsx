@@ -28,8 +28,8 @@ const privacySections = [
     body: `Because processing occurs locally on your device, ${siteConfig.name} does not collect, view, store, or retain copies of the documents or images you process. Generated outputs exist only as temporary in-memory browser objects (such as Blob URLs) until you download them or close/reload the tab.`,
   },
   {
-    title: "3. Local Storage, Cookies & Service Worker Caching",
-    body: `${siteConfig.name} does not set advertising or cross-site tracking cookies. Your browser's local storage is used only to remember your light/dark theme preference. If the Progressive Web App (PWA) Service Worker is active, it caches only static application shell assets (such as pages, styles, scripts, icons, and the local PDF worker) for faster loading and offline fallback—it explicitly skips user-selected files, generated documents, and blob URLs.`,
+    title: "3. Local Storage, Cookies, Advertising & Service Worker Caching",
+    body: `${siteConfig.name} stores your light/dark theme preference and optional advertising consent choice in browser local storage. When Google AdSense is disabled, no advertising scripts or ad cookies are loaded. If Google AdSense is enabled and you grant consent, Google and its partners may use cookies or device identifiers to serve and measure ads (you can manage ad personalization at https://adssettings.google.com). User-selected PDFs and images are never uploaded to or shared with Google AdSense or any advertising network. If the PWA Service Worker is active, it caches only static app shell assets and explicitly skips user files, generated documents, and blob URLs.`,
   },
   {
     title: "4. Hosting & Standard Network Requests",

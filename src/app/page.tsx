@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Layers, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { AdSlot } from "@/components/ads/AdSlot";
 import { SmartSearch } from "@/components/home/SmartSearch";
 import { ToolCard } from "@/components/home/ToolCard";
 import { SectionHeading } from "@/components/shared/SectionHeading";
@@ -117,6 +118,8 @@ export default function Home() {
         </div>
       </section>
 
+      <AdSlot slot="headerBanner" />
+
       {/* PDF Tools Section */}
       <section
         id="pdf-tools"
@@ -170,6 +173,8 @@ export default function Home() {
           ))}
         </div>
       </section>
+
+      <AdSlot slot="inContent" />
 
       {/* Why KagojKit Section */}
       <section

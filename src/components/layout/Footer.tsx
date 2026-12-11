@@ -41,6 +41,10 @@ const footerColumns: readonly FooterColumn[] = [
   {
     title: "Company",
     items: [
+      { label: "Document Studio", href: "/document-studio" },
+      { label: "Help & Tutorials", href: "/help" },
+      { label: "Software Center", href: "/software" },
+      { label: "Support KagojKit", href: "/donate" },
       { label: "About", href: "/#about" },
       { label: "Privacy Policy", href: "/privacy" },
       { label: "Terms of Service", href: "/terms" },

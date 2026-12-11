@@ -19,7 +19,37 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: tool.popular ? 0.9 : 0.8,
   }));
 
-  const legalEntries: MetadataRoute.Sitemap = [
+  const extraEntries: MetadataRoute.Sitemap = [
+    {
+      url: `${siteConfig.url}/document-studio`,
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
+    {
+      url: `${siteConfig.url}/help`,
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 0.6,
+    },
+    {
+      url: `${siteConfig.url}/tutorials`,
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 0.6,
+    },
+    {
+      url: `${siteConfig.url}/software`,
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 0.5,
+    },
+    {
+      url: `${siteConfig.url}/donate`,
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 0.5,
+    },
     {
       url: `${siteConfig.url}/privacy`,
       lastModified,
@@ -34,6 +64,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
   ];
 
-  return [homeEntry, ...toolEntries, ...legalEntries];
+  return [homeEntry, ...toolEntries, ...extraEntries];
 }
 

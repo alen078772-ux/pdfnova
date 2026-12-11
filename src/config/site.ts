@@ -41,9 +41,12 @@ export const siteConfig: SiteConfig = {
   url: resolveSiteUrl(),
   navLinks: [
     { label: "All Tools", href: "/" },
+    { label: "Document Studio", href: "/document-studio" },
     { label: "PDF Tools", href: "/#pdf-tools" },
     { label: "Image Tools", href: "/#image-tools" },
     { label: "Smart Tools", href: "/#smart-tools" },
+    { label: "Help", href: "/help" },
+    { label: "Support", href: "/donate" },
     { label: "About", href: "/#about" },
   ],
 };
