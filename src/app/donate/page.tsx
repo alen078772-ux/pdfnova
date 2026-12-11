@@ -3,12 +3,13 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { DonationPanel } from "@/components/donation/DonationPanel";
 import { siteConfig } from "@/config/site";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: `Support ${siteConfig.name} — Voluntary UPI Donation`,
   description: `Support ${siteConfig.name} voluntarily via UPI while keeping all PDF, image, and document tools 100% free and client-side.`,
-  alternates: { canonical: "/donate" },
-};
+  path: "/donate",
+});
 
 export default function DonatePage() {
   return (

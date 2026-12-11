@@ -2,21 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, FileText } from "lucide-react";
 import { siteConfig } from "@/config/site";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: `Terms of Service | ${siteConfig.name}`,
   description: `Terms of Service governing your use of ${siteConfig.name}'s client-side PDF and image browser utilities.`,
-  alternates: {
-    canonical: "/terms",
-  },
-  openGraph: {
-    title: `Terms of Service | ${siteConfig.name}`,
-    description: `Terms of Service governing your use of ${siteConfig.name}'s client-side PDF and image browser utilities.`,
-    url: "/terms",
-    siteName: siteConfig.name,
-    type: "website",
-  },
-};
+  path: "/terms",
+});
 
 const termsSections = [
   {
@@ -79,6 +71,18 @@ export default function TermsPage() {
               <p className="text-muted-desc leading-relaxed">{section.body}</p>
             </section>
           ))}
+        </div>
+
+        <div className="flex flex-wrap gap-4 text-sm">
+          <Link href="/about" className="font-medium text-primary underline">
+            About {siteConfig.name}
+          </Link>
+          <Link href="/contact" className="font-medium text-primary underline">
+            Contact Information
+          </Link>
+          <Link href="/privacy" className="font-medium text-primary underline">
+            Privacy Policy
+          </Link>
         </div>
       </article>
     </div>

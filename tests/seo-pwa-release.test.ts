@@ -2,9 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { generateMetadata } from "@/app/[tool]/page";
+import { metadata as aboutMetadata } from "@/app/about/page";
+import { metadata as contactMetadata } from "@/app/contact/page";
+import { metadata as documentStudioMetadata } from "@/app/document-studio/page";
+import { metadata as donateMetadata } from "@/app/donate/page";
+import { metadata as helpMetadata } from "@/app/help/page";
 import manifest from "@/app/manifest";
+import { metadata as privacyMetadata } from "@/app/privacy/page";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
+import { metadata as softwareMetadata } from "@/app/software/page";
+import { metadata as termsMetadata } from "@/app/terms/page";
+import { metadata as tutorialsMetadata } from "@/app/tutorials/page";
 import { siteConfig } from "@/config/site";
 import { tools } from "@/config/tools";
 import { serializeJsonLd } from "@/lib/seo";
@@ -20,6 +29,8 @@ describe("SEO & Sitemap completeness", () => {
     expect(urls).toContain(`${siteConfig.url}/tutorials`);
     expect(urls).toContain(`${siteConfig.url}/software`);
     expect(urls).toContain(`${siteConfig.url}/donate`);
+    expect(urls).toContain(`${siteConfig.url}/about`);
+    expect(urls).toContain(`${siteConfig.url}/contact`);
     expect(urls).toContain(`${siteConfig.url}/privacy`);
     expect(urls).toContain(`${siteConfig.url}/terms`);
     expect(urls).not.toContain(`${siteConfig.url}/offline`);
@@ -27,7 +38,7 @@ describe("SEO & Sitemap completeness", () => {
     for (const tool of tools) {
       expect(urls).toContain(`${siteConfig.url}${tool.href}`);
     }
-    expect(urls).toHaveLength(1 + tools.length + 7);
+    expect(urls).toHaveLength(1 + tools.length + 9);
   });
 
   it("robots allows public crawling and points to KagojKit sitemap", () => {
@@ -53,6 +64,39 @@ describe("SEO & Sitemap completeness", () => {
       expect(seenDescriptions.has(String(meta.description))).toBe(false);
       seenTitles.add(String(meta.title));
       seenDescriptions.add(String(meta.description));
+    }
+  });
+
+  it("ensures all static pages define unique titles, descriptions, canonicals, and Open Graph images", () => {
+    const staticPages = [
+      { path: "/about", meta: aboutMetadata },
+      { path: "/contact", meta: contactMetadata },
+      { path: "/document-studio", meta: documentStudioMetadata },
+      { path: "/privacy", meta: privacyMetadata },
+      { path: "/terms", meta: termsMetadata },
+      { path: "/help", meta: helpMetadata },
+      { path: "/tutorials", meta: tutorialsMetadata },
+      { path: "/software", meta: softwareMetadata },
+      { path: "/donate", meta: donateMetadata },
+    ];
+    const titles = new Set<string>();
+    const descriptions = new Set<string>();
+
+    for (const { path: routePath, meta } of staticPages) {
+      const title = String(meta.title ?? "");
+      const description = String(meta.description ?? "");
+      expect(title.length).toBeGreaterThan(10);
+      expect(description.length).toBeGreaterThan(30);
+      expect(meta.alternates?.canonical).toBe(routePath);
+      expect(meta.openGraph?.url).toBe(routePath);
+      expect(meta.openGraph?.title).toBe(title);
+      expect(meta.openGraph?.description).toBe(description);
+      const images = meta.openGraph?.images;
+      expect(Array.isArray(images) && images.length > 0).toBe(true);
+      expect(titles.has(title)).toBe(false);
+      expect(descriptions.has(description)).toBe(false);
+      titles.add(title);
+      descriptions.add(description);
     }
   });
 });

@@ -10,7 +10,16 @@ export interface SiteConfig {
   readonly footerDescription: string;
   readonly defaultLanguage: string;
   readonly url: string;
+  readonly supportEmail: string | null;
   readonly navLinks: readonly NavLink[];
+}
+
+function resolveSupportEmail(): string | null {
+  const raw = process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim();
+  if (!raw || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) {
+    return null;
+  }
+  return raw;
 }
 
 function resolveSiteUrl(): string {
@@ -39,6 +48,7 @@ export const siteConfig: SiteConfig = {
     "Free online PDF and image tools designed to make document tasks simple, fast and private.",
   defaultLanguage: "en",
   url: resolveSiteUrl(),
+  supportEmail: resolveSupportEmail(),
   navLinks: [
     { label: "All Tools", href: "/" },
     { label: "Document Studio", href: "/document-studio" },
@@ -47,6 +57,7 @@ export const siteConfig: SiteConfig = {
     { label: "Smart Tools", href: "/#smart-tools" },
     { label: "Help", href: "/help" },
     { label: "Support", href: "/donate" },
-    { label: "About", href: "/#about" },
+    { label: "About", href: "/about" },
+    { label: "Contact", href: "/contact" },
   ],
 };

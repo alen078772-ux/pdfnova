@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpen, HelpCircle } from "lucide-react";
 import { siteConfig } from "@/config/site";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: `Help Center — ${siteConfig.name}`,
   description: `English and Bengali help guides, scanning tips, photo editing instructions, PDF export, and printing FAQs for ${siteConfig.name}.`,
-  alternates: { canonical: "/help" },
-};
+  path: "/help",
+});
 
 const guides = [
   {

@@ -2,21 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { siteConfig } from "@/config/site";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: `Privacy Policy | ${siteConfig.name}`,
   description: `${siteConfig.name} processes PDFs and images locally in your browser without uploading your files to remote servers.`,
-  alternates: {
-    canonical: "/privacy",
-  },
-  openGraph: {
-    title: `Privacy Policy | ${siteConfig.name}`,
-    description: `${siteConfig.name} processes PDFs and images locally in your browser without uploading your files to remote servers.`,
-    url: "/privacy",
-    siteName: siteConfig.name,
-    type: "website",
-  },
-};
+  path: "/privacy",
+});
 
 const privacySections = [
   {
@@ -79,6 +71,18 @@ export default function PrivacyPage() {
               <p className="text-muted-desc leading-relaxed">{section.body}</p>
             </section>
           ))}
+        </div>
+
+        <div className="flex flex-wrap gap-4 text-sm">
+          <Link href="/about" className="font-medium text-primary underline">
+            About {siteConfig.name}
+          </Link>
+          <Link href="/contact" className="font-medium text-primary underline">
+            Contact Information
+          </Link>
+          <Link href="/terms" className="font-medium text-primary underline">
+            Terms of Service
+          </Link>
         </div>
       </article>
     </div>

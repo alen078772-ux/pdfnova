@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { GraduationCap } from "lucide-react";
 import { siteConfig } from "@/config/site";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: `Tutorials — ${siteConfig.name}`,
   description: `English and Bengali tutorials for ${siteConfig.name} Document Studio, Photo Studio, ID Card Studio, and PDF tools.`,
-  alternates: { canonical: "/tutorials" },
-};
+  path: "/tutorials",
+});
 
 const tutorials = [
   {
