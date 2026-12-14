@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
+import * as XLSX from "xlsx";
 import {
   DEFAULT_EXCEL_TO_PDF_OPTIONS,
   MAX_XLSX_ENTRY_COUNT,
@@ -211,11 +212,56 @@ describe("Excel to PDF (XLSX) processor", () => {
     expect(tiled.pages.length).toBeGreaterThan(2);
   });
 
-  it("explicitly rejects legacy .xls, encrypted OLE2 .xlsx, malformed files, and ZIP bombs", async () => {
+  it("parses legacy binary .xls workbooks via SheetJS, paginates long tables with repeating headers, and supports cancellation", async () => {
+    const wb = XLSX.utils.book_new();
+    const longRows: Array<Array<string | number>> = [["ID", "Name", "Amount"]];
+    for (let i = 1; i <= 65; i += 1) {
+      longRows.push([`00${i}`, `Item ${i}`, i * 10]);
+    }
+    const ws = XLSX.utils.aoa_to_sheet(longRows);
+    XLSX.utils.book_append_sheet(wb, ws, "LongXlsSheet");
+    const xlsArr = XLSX.write(wb, { bookType: "xls", type: "array" }) as ArrayBuffer | Uint8Array;
+    const xlsBytes = xlsArr instanceof Uint8Array ? xlsArr : new Uint8Array(xlsArr);
+
+    const parsed = await validateAndParseExcelBytes(xlsBytes, "legacy.xls");
+    expect(parsed.worksheets).toHaveLength(1);
+    expect(parsed.worksheets[0].name).toBe("LongXlsSheet");
+    expect(parsed.worksheets[0].rowCount).toBe(66);
+
+    const res = await convertExcelBytesToPdf(
+      xlsBytes,
+      "legacy.xls",
+      {
+        ...DEFAULT_EXCEL_TO_PDF_OPTIONS,
+        pageSize: "a4",
+        orientation: "portrait",
+        repeatHeaderRow: true,
+      },
+      createDeterministicSpreadsheetBackend()
+    );
+    expect(res.pageCount).toBeGreaterThan(1);
+    const pdfDoc = await PDFDocument.load(
+      new Uint8Array(await res.pdfResult.blob.arrayBuffer())
+    );
+    expect(pdfDoc.getPageCount()).toBe(res.pageCount);
+
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      convertExcelBytesToPdf(
+        xlsBytes,
+        "legacy.xls",
+        { ...DEFAULT_EXCEL_TO_PDF_OPTIONS, signal: controller.signal },
+        createDeterministicSpreadsheetBackend()
+      )
+    ).rejects.toThrow("cancelled");
+  });
+
+  it("explicitly rejects corrupted .xls, encrypted OLE2 .xlsx, malformed files, and ZIP bombs", async () => {
     const ole2Header = Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
     await expect(
-      validateAndParseExcelBytes(ole2Header, "legacy.xls")
-    ).rejects.toThrow("legacy binary .xls");
+      validateAndParseExcelBytes(ole2Header, "corrupt.xls")
+    ).rejects.toThrow(ProcessingError);
 
     await expect(
       validateAndParseExcelBytes(ole2Header, "encrypted.xlsx")

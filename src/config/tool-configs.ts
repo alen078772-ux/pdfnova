@@ -307,8 +307,8 @@ export const toolUploadConfigs: Readonly<Record<string, ToolUploadConfig>> = {
     acceptExtensions: [".xlsx", ".xls"],
     multiple: false,
     maxFileSizeBytes: 50 * MB,
-    uploadInstruction: "Select or drop an Excel (.xlsx) workbook to convert worksheets to PDF locally.",
-    inputGuidance: "Accepted format: Single .xlsx file up to 50 MB (legacy .xls is detected with guidance to save as .xlsx).",
+    uploadInstruction: "Select or drop an Excel (.xlsx or .xls) workbook to convert worksheets to PDF locally.",
+    inputGuidance: "Accepted formats: Single .xlsx or .xls file up to 50 MB.",
   },
   "pdf-to-powerpoint": {
     acceptMimeTypes: ["application/pdf"],

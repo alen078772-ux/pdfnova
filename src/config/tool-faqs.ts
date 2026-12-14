@@ -562,7 +562,7 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
       {
         question: "Are legacy .xls files, macros, or formulas supported?",
         answer:
-          "Modern .xlsx workbooks are supported. Legacy binary .xls files are detected and flagged with guidance to save as .xlsx. Macros and formulas are never executed—cached values or literal formula text are shown safely.",
+          "Modern .xlsx and legacy .xls workbooks are supported locally. Password-protected/encrypted files are rejected safely, and macros or formulas are never executed—cached values or literal formula text are shown.",
       },
       {
         question: "How does KagojKit handle wide spreadsheets?",

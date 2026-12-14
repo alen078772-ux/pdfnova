@@ -1,17 +1,21 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
   FileSpreadsheet,
   Info,
   Loader2,
   RotateCcw,
   ShieldCheck,
+  XCircle,
 } from "lucide-react";
 import { DownloadButton } from "@/components/tools/DownloadButton";
 import { FileUploadZone } from "@/components/tools/FileUploadZone";
 import { ProcessingStatus } from "@/components/tools/ProcessingStatus";
+import { getPdfJs } from "@/lib/processors/pdf/pdfjs";
 import {
   DEFAULT_EXCEL_TO_PDF_OPTIONS,
   UNSUPPORTED_EXCEL_DISCLOSURE,
@@ -60,6 +64,65 @@ export function ExcelToPdfWorkspace({
   const [execution, setExecution] = useState<ExcelToPdfExecutionResult | null>(
     null
   );
+  const [pdfPreviewPage, setPdfPreviewPage] = useState<number>(1);
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const canvas = previewCanvasRef.current;
+    if (!execution || !canvas) return;
+
+    const renderPreview = async () => {
+      try {
+        const bytes = new Uint8Array(
+          await execution.pdfResult.blob.arrayBuffer()
+        );
+        if (cancelled) return;
+        const pdfjs = await getPdfJs();
+        const loadingTask = pdfjs.getDocument({
+          data: bytes,
+          useWorkerFetch: false,
+        });
+        try {
+          const pdf = await loadingTask.promise;
+          if (cancelled) return;
+          const safePage = Math.max(1, Math.min(pdf.numPages, pdfPreviewPage));
+          const page = await pdf.getPage(safePage);
+          const viewport = page.getViewport({ scale: 1.0 });
+          const targetWidth = Math.min(720, Math.max(300, viewport.width));
+          const scale = targetWidth / viewport.width;
+          const scaledViewport = page.getViewport({ scale });
+          canvas.width = Math.round(scaledViewport.width);
+          canvas.height = Math.round(scaledViewport.height);
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            await page.render({
+              canvasContext: ctx,
+              canvas,
+              viewport: scaledViewport,
+            }).promise;
+          }
+          page.cleanup();
+        } finally {
+          await loadingTask.destroy();
+        }
+      } catch {
+        // Non-fatal preview error
+      }
+    };
+
+    void renderPreview();
+    return () => {
+      cancelled = true;
+    };
+  }, [execution, pdfPreviewPage]);
 
   const handleFilesChange = useCallback(
     async (files: readonly SelectedFileItem[]) => {
@@ -116,7 +179,12 @@ export function ExcelToPdfWorkspace({
   const handleConvert = async () => {
     if (!excelFile) return;
 
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setExecution(null);
+    setPdfPreviewPage(1);
     setProgress(0);
     setProcessingState("processing");
     setStatusMessage("Rendering selected worksheets to PDF locally...");
@@ -127,11 +195,13 @@ export function ExcelToPdfWorkspace({
         {
           ...options,
           selectedSheetIds,
+          signal: controller.signal,
         },
         undefined,
         (pct) => setProgress(pct)
       );
       setExecution(result);
+      setPdfPreviewPage(1);
       setProcessingState("success");
       setStatusMessage(
         `Converted ${result.renderedSheetsCount} worksheet(s) into ${result.pageCount} PDF page(s) (${options.pageSize.toUpperCase()} ${options.orientation}).`
@@ -141,15 +211,29 @@ export function ExcelToPdfWorkspace({
       setStatusMessage(
         getErrorMessage(error, `Failed to convert ${toolName} to PDF.`)
       );
+    } finally {
+      abortControllerRef.current = null;
     }
   };
 
+  const handleCancel = () => {
+    abortControllerRef.current?.abort();
+    setProcessingState("error");
+    setStatusMessage("Conversion cancelled by user.");
+  };
+
   const handleReset = () => {
+    abortControllerRef.current?.abort();
+    if (previewCanvasRef.current) {
+      previewCanvasRef.current.width = 0;
+      previewCanvasRef.current.height = 0;
+    }
     setSelectedFiles([]);
     setWorkbook(null);
     setSelectedSheetIds([]);
     setOptions(DEFAULT_EXCEL_TO_PDF_OPTIONS);
     setExecution(null);
+    setPdfPreviewPage(1);
     setProgress(0);
     setProcessingState("idle");
     setStatusMessage(undefined);
@@ -544,6 +628,17 @@ export function ExcelToPdfWorkspace({
               )}
             </button>
 
+            {processingState === "processing" && (
+              <button
+                type="button"
+                onClick={handleCancel}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm font-medium text-destructive hover:bg-destructive/15"
+              >
+                <XCircle className="h-4 w-4" />
+                Cancel
+              </button>
+            )}
+
             {execution && (
               <DownloadButton
                 result={execution.pdfResult}
@@ -560,6 +655,67 @@ export function ExcelToPdfWorkspace({
               <RotateCcw className="h-4 w-4" />
               Reset
             </button>
+          </div>
+        </div>
+      )}
+
+      {processingState === "processing" && (
+        <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-4">
+          <div className="flex items-center justify-between text-xs font-medium text-foreground">
+            <span>Rendering worksheets to PDF...</span>
+            <span>{progress}%</span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full bg-primary transition-all duration-300"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {execution && (
+        <div className="space-y-3 rounded-xl border border-border bg-muted/10 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Generated PDF Preview (Page {pdfPreviewPage} of{" "}
+              {execution.pageCount})
+            </span>
+            {execution.pageCount > 1 && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Previous PDF page"
+                  disabled={pdfPreviewPage <= 1}
+                  onClick={() => setPdfPreviewPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs disabled:opacity-50"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  Prev
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next PDF page"
+                  disabled={pdfPreviewPage >= execution.pageCount}
+                  onClick={() =>
+                    setPdfPreviewPage((p) =>
+                      Math.min(execution.pageCount, p + 1)
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs disabled:opacity-50"
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="flex justify-center overflow-auto rounded-lg border border-border bg-slate-100 p-3 dark:bg-slate-900">
+            <canvas
+              id="excel-generated-pdf-preview"
+              ref={previewCanvasRef}
+              className="max-w-full rounded shadow-sm"
+            />
           </div>
         </div>
       )}
