@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -8,17 +8,27 @@ import {
   Loader2,
   Play,
   RotateCcw,
+  XCircle,
 } from "lucide-react";
 import { ActiveToolShell } from "@/components/tools/ActiveToolShell";
+import {
+  BatchModeSwitch,
+  BatchQueueWorkspace,
+  type WorkspaceProcessMode,
+} from "@/components/tools/BatchQueueWorkspace";
 import { DownloadButton } from "@/components/tools/DownloadButton";
 import { FileUploadZone } from "@/components/tools/FileUploadZone";
 import { ProcessingStatus } from "@/components/tools/ProcessingStatus";
 import { getErrorMessage } from "@/lib/processors/shared/errors";
 import { formatFileSize } from "@/lib/processors/shared/files";
 import {
+  COMPRESSION_PRESETS,
   compressPdfToKb,
+  estimateCompressedSizeRange,
   type CompressPdfKbResult,
   type CompressPdfProgress,
+  type CompressionPresetId,
+  type CustomCompressionStrategy,
 } from "@/lib/processors/smart/compress-pdf-kb";
 import { loadPdfDocument } from "@/lib/processors/shared/pdf";
 import { readFileAsBytes } from "@/lib/processors/shared/files";
@@ -62,10 +72,18 @@ export function CompressPdfKbWorkspace({
   toolName,
   uploadConfig,
 }: SmartWorkspaceProps) {
+  const [workMode, setWorkMode] = useState<WorkspaceProcessMode>("single");
   const [selectedFiles, setSelectedFiles] = useState<SelectedFileItem[]>([]);
   const [pageCount, setPageCount] = useState<number | null>(null);
+  const [preset, setPreset] = useState<CompressionPresetId>("recommended");
+  const [useTargetSize, setUseTargetSize] = useState(false);
   const [targetValue, setTargetValue] = useState(200);
   const [sizeUnit, setSizeUnit] = useState<"KB" | "MB">("KB");
+  const [customStrategy, setCustomStrategy] =
+    useState<CustomCompressionStrategy>("reencode");
+  const [jpegQuality, setJpegQuality] = useState(0.7);
+  const [renderScale, setRenderScale] = useState(1.25);
+  const [stripMetadata, setStripMetadata] = useState(true);
   const [progress, setProgress] = useState<CompressPdfProgress | null>(null);
   const [processingState, setProcessingState] =
     useState<ProcessingState>("idle");
@@ -73,10 +91,27 @@ export function CompressPdfKbWorkspace({
   const [lastResult, setLastResult] = useState<CompressPdfKbResult | null>(
     null
   );
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const sourceFile = selectedFiles[0]?.file ?? null;
   const isProcessing = processingState === "processing";
-  const targetKb = sizeUnit === "MB" ? targetValue * 1024 : targetValue;
+  const targetKb = useTargetSize
+    ? sizeUnit === "MB"
+      ? targetValue * 1024
+      : targetValue
+    : null;
+
+  const estimatedRange = useMemo(
+    () =>
+      sourceFile ? estimateCompressedSizeRange(sourceFile.size, preset) : null,
+    [sourceFile, preset]
+  );
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (!sourceFile) {
@@ -113,6 +148,13 @@ export function CompressPdfKbWorkspace({
     }
   };
 
+  const handleCancel = () => {
+    abortControllerRef.current?.abort();
+    setProcessingState("error");
+    setProgress(null);
+    setStatusMessage("Compression cancelled by user.");
+  };
+
   const handleReset = () => {
     if (isProcessing) {
       return;
@@ -120,10 +162,24 @@ export function CompressPdfKbWorkspace({
     handleFilesChange([]);
   };
 
+  const buildCompressOptions = (signal?: AbortSignal) => ({
+    preset,
+    targetKb,
+    customStrategy,
+    jpegQuality,
+    renderScale,
+    stripMetadata: preset === "high_quality" ? false : stripMetadata,
+    signal,
+  });
+
   const handleRun = async () => {
     if (isProcessing || !sourceFile) {
       return;
     }
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setLastResult(null);
     setProgress({ percent: 0, message: "Starting compression..." });
     setProcessingState("processing");
@@ -131,13 +187,15 @@ export function CompressPdfKbWorkspace({
 
     try {
       const result = await compressPdfToKb(sourceFile, {
-        targetKb,
+        ...buildCompressOptions(controller.signal),
         onProgress: setProgress,
       });
       setLastResult(result);
       setProcessingState("success");
       setStatusMessage(
-        `Ready: ${result.filename} (${formatFileSize(result.actualBytes)})`
+        result.noSavings
+          ? `No savings found: kept original (${formatFileSize(result.actualBytes)})`
+          : `Ready: ${result.filename} (${formatFileSize(result.actualBytes)}, ${result.reductionPercent}% smaller)`
       );
     } catch (error) {
       setLastResult(null);
@@ -146,7 +204,209 @@ export function CompressPdfKbWorkspace({
       setStatusMessage(
         getErrorMessage(error, `Failed to process ${toolName}.`)
       );
+    } finally {
+      abortControllerRef.current = null;
     }
+  };
+
+  const renderCompressionControls = (disabled: boolean) => {
+    const activePreset = COMPRESSION_PRESETS.find((p) => p.id === preset)!;
+    return (
+      <div className="space-y-4 rounded-xl border border-border bg-background p-4">
+        <div className="space-y-2">
+          <span className="text-sm font-medium text-foreground">
+            Compression Preset
+          </span>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {COMPRESSION_PRESETS.map((item) => {
+              const selected = preset === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => setPreset(item.id)}
+                  aria-pressed={selected}
+                  className={`flex flex-col items-start rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${
+                    selected
+                      ? "border-primary bg-primary/10 text-foreground"
+                      : "border-border bg-card text-foreground hover:bg-secondary/60"
+                  }`}
+                >
+                  <span className="text-sm font-semibold">{item.label}</span>
+                  <span className="mt-0.5 text-xs text-muted-foreground">
+                    {item.summary}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            <strong className="text-foreground">{activePreset.label}:</strong>{" "}
+            {activePreset.tradeOff}
+          </p>
+        </div>
+
+        {preset === "custom" ? (
+          <div className="grid gap-4 rounded-lg border border-border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1">
+              <label
+                htmlFor="compress-custom-strategy"
+                className="text-xs font-medium text-muted-foreground"
+              >
+                Optimization Strategy
+              </label>
+              <select
+                id="compress-custom-strategy"
+                value={customStrategy}
+                disabled={disabled}
+                onChange={(e) =>
+                  setCustomStrategy(e.target.value as CustomCompressionStrategy)
+                }
+                className="h-9 w-full rounded-lg border border-input bg-card px-2.5 text-sm text-foreground"
+              >
+                <option value="reencode">Re-encode Pages (JPEG)</option>
+                <option value="structural">
+                  Lossless Structural Only (Preserve Vectors)
+                </option>
+              </select>
+            </div>
+
+            {customStrategy === "reencode" ? (
+              <>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="compress-jpeg-quality"
+                    className="text-xs font-medium text-muted-foreground"
+                  >
+                    JPEG Quality ({Math.round(jpegQuality * 100)}%)
+                  </label>
+                  <input
+                    id="compress-jpeg-quality"
+                    type="range"
+                    min={0.25}
+                    max={0.95}
+                    step={0.05}
+                    value={jpegQuality}
+                    disabled={disabled}
+                    onChange={(e) => setJpegQuality(Number(e.target.value))}
+                    className="w-full accent-primary"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="compress-render-scale"
+                    className="text-xs font-medium text-muted-foreground"
+                  >
+                    Resolution Scale ({renderScale.toFixed(2)}x)
+                  </label>
+                  <input
+                    id="compress-render-scale"
+                    type="range"
+                    min={0.5}
+                    max={2.0}
+                    step={0.15}
+                    value={renderScale}
+                    disabled={disabled}
+                    onChange={(e) => setRenderScale(Number(e.target.value))}
+                    className="w-full accent-primary"
+                  />
+                </div>
+              </>
+            ) : null}
+
+            <div className="flex items-center pt-2">
+              <label className="inline-flex items-center gap-2 text-xs text-foreground">
+                <input
+                  type="checkbox"
+                  checked={stripMetadata}
+                  disabled={disabled}
+                  onChange={(e) => setStripMetadata(e.target.checked)}
+                  className="h-4 w-4 accent-primary"
+                />
+                <span>Strip PDF metadata</span>
+              </label>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="space-y-3 border-t border-border pt-3">
+          <label className="inline-flex items-center gap-2 text-sm font-medium text-foreground">
+            <input
+              type="checkbox"
+              checked={useTargetSize}
+              disabled={disabled}
+              onChange={(e) => setUseTargetSize(e.target.checked)}
+              className="h-4 w-4 accent-primary"
+            />
+            <span>Enforce optional target file size (KB / MB)</span>
+          </label>
+
+          {useTargetSize ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Quick targets:
+                </span>
+                {PDF_KB_PRESETS.map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => {
+                      setSizeUnit("KB");
+                      setTargetValue(item.kb);
+                    }}
+                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      sizeUnit === "KB" && targetValue === item.kb
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border bg-card text-foreground hover:bg-secondary"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex max-w-xs gap-2">
+                <input
+                  id="compress-pdf-target"
+                  aria-label="Target size"
+                  type="number"
+                  step="any"
+                  min={sizeUnit === "KB" ? 10 : 0.05}
+                  value={targetValue}
+                  disabled={disabled}
+                  onChange={(e) =>
+                    setTargetValue(Number(e.target.value) || 200)
+                  }
+                  className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                <select
+                  aria-label="Target size unit"
+                  value={sizeUnit}
+                  disabled={disabled}
+                  onChange={(e) => setSizeUnit(e.target.value as "KB" | "MB")}
+                  className="h-10 w-24 shrink-0 rounded-lg border border-input bg-card px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="KB">KB</option>
+                  <option value="MB">MB</option>
+                </select>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        <p className="flex items-start gap-2 text-xs text-muted-foreground">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            100% browser-local compression. If a PDF is already compact and
+            compression would increase size, KagojKit preserves your original
+            file unchanged.
+          </span>
+        </p>
+      </div>
+    );
   };
 
   return (
@@ -154,193 +414,191 @@ export function CompressPdfKbWorkspace({
       aria-label={`${toolName} workspace`}
       className="space-y-6 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-8"
     >
-      <FileUploadZone
-        config={uploadConfig}
-        files={selectedFiles}
-        onFilesChange={handleFilesChange}
-        disabled={isProcessing}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <BatchModeSwitch
+          toolName={toolName}
+          mode={workMode}
+          onChange={setWorkMode}
+          disabled={isProcessing}
+        />
+      </div>
 
-      {sourceFile ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-xs text-muted-foreground sm:text-sm">
-          <span>
-            Original size:{" "}
-            <strong className="text-foreground">
-              {formatFileSize(sourceFile.size)}
-            </strong>
-          </span>
-          <span>
-            Page count:{" "}
-            <strong className="text-foreground">
-              {pageCount !== null ? pageCount : "Reading..."}
-            </strong>
-          </span>
-        </div>
-      ) : null}
+      {workMode === "batch" ? (
+        <BatchQueueWorkspace
+          toolName={toolName}
+          zipBaseName="kagojkit-compressed-pdfs"
+          uploadConfig={uploadConfig}
+          concurrency={1}
+          renderOptionsPanel={renderCompressionControls}
+          processFile={async (file, { signal, reportProgress }) =>
+            compressPdfToKb(file, {
+              ...buildCompressOptions(signal),
+              onProgress: (p) => reportProgress(p.percent),
+            })
+          }
+        />
+      ) : (
+        <>
+          <FileUploadZone
+            config={uploadConfig}
+            files={selectedFiles}
+            onFilesChange={handleFilesChange}
+            disabled={isProcessing}
+          />
 
-      <div className="space-y-4 rounded-xl border border-border bg-background p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-muted-foreground">
-            Quick presets:
-          </span>
-          {PDF_KB_PRESETS.map((preset) => (
+          {sourceFile ? (
+            <div className="grid gap-2 rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-xs text-muted-foreground sm:grid-cols-3 sm:text-sm">
+              <span>
+                Original size:{" "}
+                <strong className="text-foreground">
+                  {formatFileSize(sourceFile.size)}
+                </strong>
+              </span>
+              <span>
+                Estimated output:{" "}
+                <strong className="text-foreground">
+                  {estimatedRange
+                    ? `${formatFileSize(estimatedRange.minBytes)} – ${formatFileSize(estimatedRange.maxBytes)}`
+                    : "—"}
+                </strong>
+              </span>
+              <span>
+                Page count:{" "}
+                <strong className="text-foreground">
+                  {pageCount !== null ? pageCount : "Reading..."}
+                </strong>
+              </span>
+            </div>
+          ) : null}
+
+          {renderCompressionControls(isProcessing)}
+
+          {isProcessing && progress ? (
+            <div className="space-y-1.5 rounded-xl border border-border bg-background p-4">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>{progress.message}</span>
+                <span>{progress.percent}%</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-valuenow={progress.percent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                className="h-2 w-full overflow-hidden rounded-full bg-muted"
+              >
+                <div
+                  className="h-full bg-primary transition-all duration-150"
+                  style={{ width: `${progress.percent}%` }}
+                />
+              </div>
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap items-center gap-3">
             <button
-              key={preset.label}
               type="button"
-              disabled={isProcessing}
-              onClick={() => {
-                setSizeUnit("KB");
-                setTargetValue(preset.kb);
-              }}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                sizeUnit === "KB" && targetValue === preset.kb
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border bg-card text-foreground hover:bg-secondary"
+              onClick={handleRun}
+              disabled={isProcessing || !sourceFile}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground shadow-xs transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isProcessing ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Play className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>{isProcessing ? "Compressing..." : "Compress PDF"}</span>
+            </button>
+
+            {isProcessing ? (
+              <button
+                type="button"
+                onClick={handleCancel}
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-destructive/40 bg-destructive/10 px-4 text-sm font-medium text-destructive hover:bg-destructive/15"
+              >
+                <XCircle className="h-4 w-4" aria-hidden="true" />
+                <span>Cancel</span>
+              </button>
+            ) : null}
+
+            {sourceFile || lastResult ? (
+              <button
+                type="button"
+                onClick={handleReset}
+                disabled={isProcessing}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-secondary"
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                <span>Reset</span>
+              </button>
+            ) : null}
+
+            {lastResult ? (
+              <DownloadButton
+                result={lastResult}
+                label={`Download (${formatFileSize(lastResult.actualBytes)})`}
+              />
+            ) : null}
+          </div>
+
+          <ProcessingStatus state={processingState} message={statusMessage} />
+
+          {lastResult ? (
+            <div
+              role="status"
+              className={`space-y-2 rounded-xl border px-4 py-3 text-sm ${
+                !lastResult.noSavings &&
+                lastResult.targetReached &&
+                !lastResult.qualityLossWarning
+                  ? "border-success/30 bg-success/10 text-success"
+                  : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
               }`}
             >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="space-y-1.5">
-          <label
-            htmlFor="compress-pdf-target"
-            className="text-sm font-medium text-foreground"
-          >
-            Target Size
-          </label>
-          <div className="flex max-w-xs gap-2">
-            <input
-              id="compress-pdf-target"
-              type="number"
-              step="any"
-              min={sizeUnit === "KB" ? 10 : 0.05}
-              value={targetValue}
-              disabled={isProcessing}
-              onChange={(e) => setTargetValue(Number(e.target.value) || 200)}
-              className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            <select
-              aria-label="Target size unit"
-              value={sizeUnit}
-              disabled={isProcessing}
-              onChange={(e) => setSizeUnit(e.target.value as "KB" | "MB")}
-              className="h-10 w-24 shrink-0 rounded-lg border border-input bg-card px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="KB">KB</option>
-              <option value="MB">MB</option>
-            </select>
-          </div>
-        </div>
-
-        <p className="flex items-start gap-2 text-xs text-muted-foreground">
-          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>
-            Scanned or image-heavy PDFs compress significantly more than
-            complex vector PDFs. Pages are re-encoded locally as optimized JPEG
-            pages while preserving page order and dimensions.
-          </span>
-        </p>
-      </div>
-
-      {isProcessing && progress ? (
-        <div className="space-y-1.5 rounded-xl border border-border bg-background p-4">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>{progress.message}</span>
-            <span>{progress.percent}%</span>
-          </div>
-          <div
-            role="progressbar"
-            aria-valuenow={progress.percent}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="h-2 w-full overflow-hidden rounded-full bg-muted"
-          >
-            <div
-              className="h-full bg-primary transition-all duration-150"
-              style={{ width: `${progress.percent}%` }}
-            />
-          </div>
-        </div>
-      ) : null}
-
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={handleRun}
-          disabled={isProcessing || !sourceFile}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground shadow-xs transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {isProcessing ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <Play className="h-4 w-4" aria-hidden="true" />
-          )}
-          <span>{isProcessing ? "Compressing..." : "Compress PDF"}</span>
-        </button>
-
-        {sourceFile || lastResult ? (
-          <button
-            type="button"
-            onClick={handleReset}
-            disabled={isProcessing}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-secondary"
-          >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            <span>Reset</span>
-          </button>
-        ) : null}
-
-        {lastResult ? (
-          <DownloadButton
-            result={lastResult}
-            label={`Download (${formatFileSize(lastResult.actualBytes)})`}
-          />
-        ) : null}
-      </div>
-
-      <ProcessingStatus state={processingState} message={statusMessage} />
-
-      {lastResult ? (
-        <div
-          role="status"
-          className={`space-y-2 rounded-xl border px-4 py-3 text-sm ${
-            lastResult.targetReached && !lastResult.qualityLossWarning
-              ? "border-success/30 bg-success/10 text-success"
-              : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-          }`}
-        >
-          <div className="flex items-start gap-2.5">
-            {lastResult.targetReached && !lastResult.qualityLossWarning ? (
-              <CheckCircle2
-                className="mt-0.5 h-4 w-4 shrink-0"
-                aria-hidden="true"
-              />
-            ) : (
-              <AlertTriangle
-                className="mt-0.5 h-4 w-4 shrink-0"
-                aria-hidden="true"
-              />
-            )}
-            <span>{lastResult.note}</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2 pt-1 text-xs sm:grid-cols-4">
-            <span>
-              Before: <strong>{formatFileSize(lastResult.originalBytes)}</strong>
-            </span>
-            <span>
-              After: <strong>{formatFileSize(lastResult.actualBytes)}</strong>
-            </span>
-            <span>
-              Target: <strong>{formatFileSize(lastResult.targetBytes)}</strong>
-            </span>
-            <span>
-              Reduction: <strong>{lastResult.reductionPercent}%</strong>
-            </span>
-          </div>
-        </div>
-      ) : null}
+              <div className="flex items-start gap-2.5">
+                {!lastResult.noSavings &&
+                lastResult.targetReached &&
+                !lastResult.qualityLossWarning ? (
+                  <CheckCircle2
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <AlertTriangle
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{lastResult.note}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1 text-xs sm:grid-cols-5">
+                <span>
+                  Before:{" "}
+                  <strong>{formatFileSize(lastResult.originalBytes)}</strong>
+                </span>
+                <span>
+                  Actual:{" "}
+                  <strong>{formatFileSize(lastResult.actualBytes)}</strong>
+                </span>
+                <span>
+                  Saved: <strong>{formatFileSize(lastResult.bytesSaved)}</strong>
+                </span>
+                <span>
+                  Reduction: <strong>{lastResult.reductionPercent}%</strong>
+                </span>
+                <span>
+                  Method:{" "}
+                  <strong>
+                    {lastResult.optimizationKind === "structural"
+                      ? "Lossless structural"
+                      : lastResult.optimizationKind === "reencoded"
+                        ? "JPEG re-encoded"
+                        : "Original kept"}
+                  </strong>
+                </span>
+              </div>
+            </div>
+          ) : null}
+        </>
+      )}
     </section>
   );
 }

@@ -205,14 +205,24 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
   "compress-pdf-kb": {
     faqs: [
       {
-        question: "Why do scanned PDFs compress more than vector PDFs?",
+        question: "What are the compression presets and how do they differ?",
         answer:
-          "Scanned or image-heavy PDFs benefit directly from JPEG quality and resolution optimization, whereas already-compact vector PDFs may shrink less.",
+          "High Quality applies lossless structural optimization with zero visual loss. Recommended balances size and clarity, trying lossless optimization first and only re-encoding if needed. Maximum Compression prioritizes the smallest size with aggressive JPEG downscaling. Custom exposes strategy, JPEG quality, render scale, metadata removal, and optional target KB controls.",
+      },
+      {
+        question: "Why do some PDFs show no size reduction?",
+        answer:
+          "Already-compact text or vector PDFs cannot be shrunk further by JPEG re-encoding without bloating size. When no optimization reduces file size, KagojKit returns your original PDF unchanged instead of inflating it.",
       },
       {
         question: "What happens if my target KB is too small?",
         answer:
-          "KagojKit warns you when aggressive quality reduction is needed or when the target cannot be met without unreadable output.",
+          "KagojKit warns you when aggressive quality reduction is needed or reports honestly when the target cannot be met without unreadable output.",
+      },
+      {
+        question: "Are my PDFs uploaded to a server for compression?",
+        answer:
+          "No. All structural optimization, page rendering, and JPEG re-encoding run 100% locally in your browser with zero server uploads.",
       },
     ],
     relatedToolIds: ["resize-image-kb", "merge-pdf", "pdf-to-jpg"],
