@@ -612,5 +612,25 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
     ],
     relatedToolIds: ["pdf-to-powerpoint", "word-to-pdf", "excel-to-pdf", "compress-pdf-kb"],
   },
+  "pdf-to-pdfa": {
+    faqs: [
+      {
+        question: "What is the difference between PDF/A-compatible output and formally validated PDF/A?",
+        answer:
+          "KagojKit embeds XMP pdfaid metadata, an sRGB ICC OutputIntent, and strips unsafe JavaScript/OpenAction triggers locally. However, pdf-lib cannot retroactively subset-embed missing fonts in Preserve Vectors mode; formal ISO 19005 certification requires an independent validator such as veraPDF.",
+      },
+      {
+        question: "Should I choose PDF/A-1b or PDF/A-2b?",
+        answer:
+          "PDF/A-2b is recommended for modern documents because it supports transparency and JPEG2000/object streams, whereas PDF/A-1b is stricter for legacy archival workflows.",
+      },
+      {
+        question: "What does Flatten Pages to sRGB Images mode do?",
+        answer:
+          "It renders each page to an sRGB image so unembedded fonts and unsupported transparency are eliminated, at the cost of making text non-selectable unless OCR is run.",
+      },
+    ],
+    relatedToolIds: ["pdf-metadata-editor", "repair-pdf", "ocr-pdf", "unlock-pdf"],
+  },
 };
 

@@ -1,4 +1,5 @@
 import {
+  Archive,
   Code2,
   CreditCard,
   Crop,
@@ -371,6 +372,18 @@ export const tools: readonly ToolDefinition[] = [
     color: CATEGORY_COLORS.pdf,
     status: "available",
     popular: true,
+  },
+  {
+    id: "pdf-to-pdfa",
+    name: "PDF to PDF/A",
+    description: "Prepare PDF/A-1b and PDF/A-2b compatible archival PDFs with XMP metadata and sRGB OutputIntent locally.",
+    href: "/pdf-to-pdfa",
+    category: "pdf",
+    icon: Archive,
+    keywords: ["pdfa", "pdf/a", "archive", "iso 19005", "xmp", "icc", "compliance", "pdf"],
+    color: CATEGORY_COLORS.pdf,
+    status: "available",
+    popular: false,
   },
   {
     id: "resize-image-kb",

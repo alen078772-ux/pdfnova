@@ -302,6 +302,14 @@ const PowerPointToPdfWorkspace = dynamic(
   { loading: () => <WorkspaceLoadingSkeleton /> }
 );
 
+const PdfToPdfaWorkspace = dynamic(
+  () =>
+    import("@/components/tools/PdfToPdfaWorkspace").then(
+      (m) => m.PdfToPdfaWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
 export interface ToolWorkspaceProps {
   readonly toolId: string;
   readonly toolName: string;
@@ -506,6 +514,13 @@ export function ToolWorkspace({
       case "powerpoint-to-pdf":
         return (
           <PowerPointToPdfWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
+        );
+      case "pdf-to-pdfa":
+        return (
+          <PdfToPdfaWorkspace
             toolName={toolName}
             uploadConfig={uploadConfig}
           />
