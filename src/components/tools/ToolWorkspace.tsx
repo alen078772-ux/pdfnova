@@ -264,7 +264,7 @@ const PdfToWordWorkspace = dynamic(
 
 const WordToPdfWorkspace = dynamic(
   () =>
-    import("@/components/tools/workspaces/WordToPdfWorkspace").then(
+    import("@/components/tools/WordToPdfWorkspace").then(
       (m) => m.WordToPdfWorkspace
     ),
   { loading: () => <WorkspaceLoadingSkeleton /> }
