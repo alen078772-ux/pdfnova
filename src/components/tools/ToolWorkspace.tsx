@@ -256,7 +256,7 @@ const OcrPdfWorkspace = dynamic(
 
 const PdfToWordWorkspace = dynamic(
   () =>
-    import("@/components/tools/workspaces/PdfToWordWorkspace").then(
+    import("@/components/tools/PdfToWordWorkspace").then(
       (m) => m.PdfToWordWorkspace
     ),
   { loading: () => <WorkspaceLoadingSkeleton /> }
