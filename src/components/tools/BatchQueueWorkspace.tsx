@@ -109,6 +109,7 @@ export function BatchQueueWorkspace({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<BatchQueueItem[]>([]);
   const [isDragging, setIsDragging] = useState(false);
+  const dragDepthRef = useRef(0);
   const [isRunning, setIsRunning] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [zipProgress, setZipProgress] = useState<number | null>(null);
@@ -286,20 +287,31 @@ export function BatchQueueWorkspace({
             fileInputRef.current?.click();
           }
         }}
-        onDragOver={(e) => {
+        onDragEnter={(e) => {
           e.preventDefault();
+          dragDepthRef.current += 1;
           setIsDragging(true);
         }}
-        onDragLeave={() => setIsDragging(false)}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          if (!isDragging) setIsDragging(true);
+        }}
+        onDragLeave={(e) => {
+          e.preventDefault();
+          dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+          if (dragDepthRef.current === 0) setIsDragging(false);
+        }}
         onDrop={(e) => {
           e.preventDefault();
+          dragDepthRef.current = 0;
           setIsDragging(false);
           addFilesToQueue(e.dataTransfer.files);
         }}
         className={cn(
-          "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition",
+          "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           isDragging
-            ? "border-primary bg-primary/5"
+            ? "border-primary bg-primary/10 ring-2 ring-primary/20"
             : "border-border bg-muted/20 hover:border-primary/60 hover:bg-muted/30"
         )}
       >

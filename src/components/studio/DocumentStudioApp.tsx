@@ -212,6 +212,7 @@ export function DocumentStudioApp() {
   );
   const [quickDownload, setQuickDownload] = useState<ProcessingResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [isDraggingImages, setIsDraggingImages] = useState(false);
   const [status, setStatus] = useState<string>(
     "Import images or a PDF locally. All processing stays in your browser."
   );
@@ -539,14 +540,35 @@ export function DocumentStudioApp() {
           </div>
 
           <div
-            onDragOver={(e) => e.preventDefault()}
+            role="region"
+            aria-label="Drag and drop images into Document Studio"
+            onDragEnter={(e) => {
+              e.preventDefault();
+              setIsDraggingImages(true);
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "copy";
+              if (!isDraggingImages) setIsDraggingImages(true);
+            }}
+            onDragLeave={(e) => {
+              e.preventDefault();
+              setIsDraggingImages(false);
+            }}
             onDrop={(e) => {
               e.preventDefault();
+              setIsDraggingImages(false);
               handleImportImages(e.dataTransfer.files);
             }}
-            className="rounded-xl border border-dashed border-border bg-muted/30 p-4 text-center text-xs text-muted-foreground"
+            className={`rounded-xl border-2 border-dashed p-4 text-center text-xs transition ${
+              isDraggingImages
+                ? "border-primary bg-primary/10 text-foreground ring-2 ring-primary/20"
+                : "border-border bg-muted/30 text-muted-foreground"
+            }`}
           >
-            Drag and drop images here, or use Add Images / Import PDF above.
+            {isDraggingImages
+              ? "Drop images here to add to Document Studio"
+              : "Drag and drop images here, or use Add Images / Import PDF above."}
           </div>
 
           {pages.length > 0 ? (

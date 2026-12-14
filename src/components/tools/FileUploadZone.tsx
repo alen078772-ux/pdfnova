@@ -1,7 +1,18 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { AlertCircle, File as FileIcon, Trash2, UploadCloud, X } from "lucide-react";
+import {
+  AlertCircle,
+  File as FileIcon,
+  Loader2,
+  Trash2,
+  UploadCloud,
+  X,
+} from "lucide-react";
+import {
+  formatUploadBytes,
+  validateIncomingFiles,
+} from "@/lib/upload-validation";
 import type { SelectedFileItem, ToolUploadConfig } from "@/types/file-tool";
 import { cn } from "@/lib/utils";
 
@@ -10,37 +21,9 @@ export interface FileUploadZoneProps {
   readonly files: readonly SelectedFileItem[];
   readonly onFilesChange: (nextFiles: SelectedFileItem[]) => void;
   readonly disabled?: boolean;
+  readonly isLoading?: boolean;
+  readonly loadingMessage?: string;
   readonly className?: string;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  const kb = bytes / 1024;
-  if (kb < 1024) {
-    return `${kb.toFixed(1)} KB`;
-  }
-  const mb = kb / 1024;
-  return `${mb.toFixed(2)} MB`;
-}
-
-function isAcceptedFile(file: File, config: ToolUploadConfig): boolean {
-  const lowerName = file.name.toLowerCase();
-  const matchesExtension = config.acceptExtensions.some((ext) =>
-    lowerName.endsWith(ext.toLowerCase())
-  );
-  const matchesMime =
-    file.type.length > 0 && config.acceptMimeTypes.includes(file.type);
-
-  return matchesExtension || matchesMime;
-}
-
-function createClientFileId(file: File, index: number): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `${file.name}-${file.size}-${file.lastModified}-${index}`;
 }
 
 /**
@@ -51,12 +34,17 @@ export function FileUploadZone({
   files,
   onFilesChange,
   disabled = false,
+  isLoading = false,
+  loadingMessage,
   className,
 }: FileUploadZoneProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const dragDepthRef = useRef(0);
   const [isDragging, setIsDragging] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const isBusy = disabled || isLoading;
 
   const acceptAttr = [
     ...config.acceptMimeTypes,
@@ -64,55 +52,25 @@ export function FileUploadZone({
   ].join(",");
 
   const processIncomingFiles = (incomingList: FileList | null) => {
-    if (!incomingList || incomingList.length === 0 || disabled) {
+    if (!incomingList || incomingList.length === 0 || isBusy) {
       return;
     }
 
-    const incoming = Array.from(incomingList);
-    const validItems: SelectedFileItem[] = [];
-    const errors: string[] = [];
-
-    for (let i = 0; i < incoming.length; i += 1) {
-      const file = incoming[i];
-      if (!isAcceptedFile(file, config)) {
-        errors.push(
-          `"${file.name}" is not a supported file type (${config.acceptExtensions.join(", ")}).`
-        );
-        continue;
-      }
-      if (file.size > config.maxFileSizeBytes) {
-        errors.push(
-          `"${file.name}" exceeds the ${formatBytes(config.maxFileSizeBytes)} size limit.`
-        );
-        continue;
-      }
-      validItems.push({
-        id: createClientFileId(file, i),
-        file,
-      });
+    const result = validateIncomingFiles(
+      Array.from(incomingList),
+      files,
+      config
+    );
+    setErrorMessage(result.errorMessage);
+    if (result.acceptedCount > 0 || result.nextFiles.length !== files.length) {
+      onFilesChange(result.nextFiles);
     }
+  };
 
-    if (validItems.length === 0) {
-      setErrorMessage(errors[0] ?? "No valid files were selected.");
-      return;
+  const openFilePicker = () => {
+    if (!isBusy) {
+      inputRef.current?.click();
     }
-
-    if (!config.multiple) {
-      setErrorMessage(errors[0] ?? null);
-      onFilesChange([validItems[0]]);
-      return;
-    }
-
-    const combined = [...files, ...validItems];
-    const maxFiles = config.maxFiles;
-    if (typeof maxFiles === "number" && combined.length > maxFiles) {
-      setErrorMessage(`You can select up to ${maxFiles} files at a time.`);
-      onFilesChange(combined.slice(0, maxFiles));
-      return;
-    }
-
-    setErrorMessage(errors[0] ?? null);
-    onFilesChange(combined);
   };
 
   const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -120,22 +78,45 @@ export function FileUploadZone({
     event.target.value = "";
   };
 
+  const handleDragEnter = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (isBusy) return;
+    dragDepthRef.current += 1;
+    setIsDragging(true);
+  };
+
   const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
-    if (!disabled) {
-      setIsDragging(true);
+    if (!isBusy) {
+      event.dataTransfer.dropEffect = "copy";
+      if (!isDragging) {
+        setIsDragging(true);
+      }
     }
   };
 
   const handleDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
-    setIsDragging(false);
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDragging(false);
+    }
   };
 
   const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
+    dragDepthRef.current = 0;
     setIsDragging(false);
     processIncomingFiles(event.dataTransfer.files);
+  };
+
+  const handleDropzoneKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (isBusy) return;
+    if (event.target !== event.currentTarget) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openFilePicker();
+    }
   };
 
   const handleRemoveFile = (id: string) => {
@@ -151,15 +132,25 @@ export function FileUploadZone({
   return (
     <div className={cn("space-y-4", className)}>
       <div
+        role="region"
+        aria-label={config.uploadInstruction}
+        aria-busy={isBusy}
+        tabIndex={isBusy ? -1 : 0}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest("button")) return;
+          openFilePicker();
+        }}
+        onKeyDown={handleDropzoneKeyDown}
+        onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={cn(
-          "flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors",
+          "flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           isDragging
-            ? "border-primary bg-primary/5"
+            ? "border-primary bg-primary/10 ring-2 ring-primary/20"
             : "border-border bg-background hover:border-primary/40",
-          disabled && "pointer-events-none opacity-60"
+          isBusy && "pointer-events-none cursor-not-allowed opacity-60"
         )}
       >
         <input
@@ -168,18 +159,35 @@ export function FileUploadZone({
           type="file"
           accept={acceptAttr}
           multiple={config.multiple}
-          disabled={disabled}
+          disabled={isBusy}
           onChange={handleInputChange}
           className="sr-only"
           aria-describedby={`${inputId}-guidance`}
         />
 
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <UploadCloud className="h-6 w-6" aria-hidden="true" />
+        <div
+          className={cn(
+            "flex h-12 w-12 items-center justify-center rounded-xl transition-transform",
+            isDragging
+              ? "scale-110 bg-primary text-primary-foreground"
+              : "bg-primary/10 text-primary"
+          )}
+        >
+          {isLoading ? (
+            <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
+          ) : (
+            <UploadCloud className="h-6 w-6" aria-hidden="true" />
+          )}
         </div>
 
         <p className="mt-4 text-sm font-semibold text-foreground sm:text-base">
-          {config.uploadInstruction}
+          {isLoading
+            ? loadingMessage || "Processing files locally..."
+            : isDragging
+              ? config.multiple
+                ? "Drop files here to add"
+                : "Drop file here to select"
+              : config.uploadInstruction}
         </p>
         <p
           id={`${inputId}-guidance`}
@@ -190,8 +198,8 @@ export function FileUploadZone({
 
         <button
           type="button"
-          onClick={() => inputRef.current?.click()}
-          disabled={disabled}
+          onClick={openFilePicker}
+          disabled={isBusy}
           className="mt-5 inline-flex h-10 items-center justify-center rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground shadow-xs transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
         >
           {config.multiple ? "Select Files" : "Select File"}
@@ -218,7 +226,8 @@ export function FileUploadZone({
               <button
                 type="button"
                 onClick={handleClearAll}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                disabled={isBusy}
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Clear all</span>
@@ -242,7 +251,7 @@ export function FileUploadZone({
                       {item.file.name}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {formatBytes(item.file.size)}
+                      {formatUploadBytes(item.file.size)}
                     </p>
                   </div>
                 </div>
@@ -250,8 +259,9 @@ export function FileUploadZone({
                 <button
                   type="button"
                   onClick={() => handleRemoveFile(item.id)}
+                  disabled={isBusy}
                   aria-label={`Remove ${item.file.name}`}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -263,4 +273,3 @@ export function FileUploadZone({
     </div>
   );
 }
-
