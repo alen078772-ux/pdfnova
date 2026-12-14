@@ -1,0 +1,460 @@
+import JSZip from "jszip";
+import { ProcessingError, getErrorMessage } from "@/lib/processors/shared/errors";
+import { createBlob } from "@/lib/processors/shared/files";
+import type { ProcessingResult, ToolUploadConfig } from "@/types/file-tool";
+
+export type BatchItemStatus =
+  | "queued"
+  | "processing"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export interface BatchQueueItem {
+  readonly id: string;
+  readonly file: File;
+  readonly sourceFilename: string;
+  readonly sizeBytes: number;
+  readonly status: BatchItemStatus;
+  readonly progress: number;
+  readonly output: ProcessingResult | null;
+  readonly outputFilename: string | null;
+  readonly error: string | null;
+}
+
+export interface BatchQueueSummary {
+  readonly total: number;
+  readonly queued: number;
+  readonly processing: number;
+  readonly completed: number;
+  readonly failed: number;
+  readonly cancelled: number;
+  readonly overallPercent: number;
+}
+
+export interface BatchProcessContext {
+  readonly itemId: string;
+  readonly signal: AbortSignal;
+  readonly reportProgress: (percent: number) => void;
+}
+
+export type BatchFileProcessor = (
+  file: File,
+  context: BatchProcessContext
+) => Promise<ProcessingResult>;
+
+export interface BatchZipArchiveResult {
+  readonly zipResult: ProcessingResult;
+  readonly includedCount: number;
+  readonly failedCount: number;
+  readonly manifestEntries: readonly BatchManifestEntry[];
+}
+
+export interface BatchManifestEntry {
+  readonly sourceFilename: string;
+  readonly outputFilename: string | null;
+  readonly status: BatchItemStatus;
+  readonly sizeBytes: number;
+  readonly error: string | null;
+}
+
+let itemCounter = 0;
+
+function generateStableItemId(): string {
+  itemCounter += 1;
+  return `batch-item-${itemCounter}-${Date.now().toString(36)}`;
+}
+
+/**
+ * Guarantee unique filenames (preserving extension) to prevent ZIP collisions.
+ */
+export function ensureUniqueFilename(
+  desiredFilename: string,
+  usedNamesLower: Set<string>
+): string {
+  const trimmed = desiredFilename.trim() || "output.bin";
+  if (!usedNamesLower.has(trimmed.toLowerCase())) {
+    usedNamesLower.add(trimmed.toLowerCase());
+    return trimmed;
+  }
+
+  const lastDot = trimmed.lastIndexOf(".");
+  const base = lastDot > 0 ? trimmed.slice(0, lastDot) : trimmed;
+  const ext = lastDot > 0 ? trimmed.slice(lastDot) : "";
+
+  let suffix = 2;
+  while (suffix < 10000) {
+    const candidate = `${base} (${suffix})${ext}`;
+    if (!usedNamesLower.has(candidate.toLowerCase())) {
+      usedNamesLower.add(candidate.toLowerCase());
+      return candidate;
+    }
+    suffix += 1;
+  }
+
+  const fallback = `${base}-${Date.now()}${ext}`;
+  usedNamesLower.add(fallback.toLowerCase());
+  return fallback;
+}
+
+function isFileExtensionAllowed(
+  filename: string,
+  uploadConfig?: ToolUploadConfig
+): boolean {
+  if (!uploadConfig || uploadConfig.acceptExtensions.length === 0) {
+    return true;
+  }
+  const lower = filename.toLowerCase();
+  return uploadConfig.acceptExtensions.some((ext) =>
+    lower.endsWith(ext.toLowerCase())
+  );
+}
+
+/**
+ * Create batch queue entries from uploaded files, validating empty, oversized, and unsupported files safely.
+ */
+export function createBatchQueueItems(
+  files: readonly File[],
+  uploadConfig?: ToolUploadConfig
+): BatchQueueItem[] {
+  return files.map((file) => {
+    let validationError: string | null = null;
+    if (file.size === 0) {
+      validationError = `"${file.name}" is empty (0 bytes).`;
+    } else if (
+      uploadConfig &&
+      file.size > uploadConfig.maxFileSizeBytes
+    ) {
+      const maxMb = Math.round(uploadConfig.maxFileSizeBytes / (1024 * 1024));
+      validationError = `"${file.name}" exceeds the ${maxMb} MB limit.`;
+    } else if (!isFileExtensionAllowed(file.name, uploadConfig)) {
+      validationError = `"${file.name}" has an unsupported file extension.`;
+    }
+
+    return {
+      id: generateStableItemId(),
+      file,
+      sourceFilename: file.name,
+      sizeBytes: file.size,
+      status: validationError ? "failed" : "queued",
+      progress: 0,
+      output: null,
+      outputFilename: null,
+      error: validationError,
+    };
+  });
+}
+
+/**
+ * Compute aggregate counts and overall percentage for a batch queue.
+ */
+export function computeBatchSummary(
+  items: readonly BatchQueueItem[]
+): BatchQueueSummary {
+  const total = items.length;
+  let queued = 0;
+  let processing = 0;
+  let completed = 0;
+  let failed = 0;
+  let cancelled = 0;
+  let progressSum = 0;
+
+  for (const item of items) {
+    if (item.status === "queued") queued += 1;
+    else if (item.status === "processing") processing += 1;
+    else if (item.status === "completed") completed += 1;
+    else if (item.status === "failed") failed += 1;
+    else if (item.status === "cancelled") cancelled += 1;
+
+    if (
+      item.status === "completed" ||
+      item.status === "failed" ||
+      item.status === "cancelled"
+    ) {
+      progressSum += 100;
+    } else if (item.status === "processing") {
+      progressSum += Math.max(0, Math.min(99, item.progress));
+    }
+  }
+
+  return {
+    total,
+    queued,
+    processing,
+    completed,
+    failed,
+    cancelled,
+    overallPercent: total > 0 ? Math.round(progressSum / total) : 0,
+  };
+}
+
+/**
+ * Reset failed or cancelled items back to queued for retry.
+ */
+export function resetFailedItemsForRetry(
+  items: readonly BatchQueueItem[]
+): BatchQueueItem[] {
+  return items.map((item) =>
+    item.status === "failed" || item.status === "cancelled"
+      ? {
+          ...item,
+          status: "queued",
+          progress: 0,
+          output: null,
+          outputFilename: null,
+          error: null,
+        }
+      : item
+  );
+}
+
+/**
+ * Process queued items in memory-conscious batches with bounded concurrency (default 2) and AbortSignal support.
+ */
+export async function runBatchQueue(
+  initialItems: readonly BatchQueueItem[],
+  processor: BatchFileProcessor,
+  options: {
+    readonly concurrency?: number;
+    readonly signal?: AbortSignal;
+    readonly isPaused?: () => boolean;
+    readonly onItemsChange?: (items: BatchQueueItem[]) => void;
+  } = {}
+): Promise<BatchQueueItem[]> {
+  const concurrency = Math.max(1, Math.min(4, options.concurrency ?? 2));
+  const items = initialItems.map((it) => ({ ...it }));
+  const usedOutputNames = new Set<string>();
+
+  for (const existing of items) {
+    if (existing.status === "completed" && existing.outputFilename) {
+      usedOutputNames.add(existing.outputFilename.toLowerCase());
+    }
+  }
+
+  const notify = () => {
+    options.onItemsChange?.(items.map((it) => ({ ...it })));
+  };
+
+  let nextCursor = 0;
+
+  const claimNextIndex = (): number | null => {
+    while (nextCursor < items.length) {
+      const idx = nextCursor;
+      nextCursor += 1;
+      if (items[idx].status === "queued") {
+        return idx;
+      }
+    }
+    return null;
+  };
+
+  const workerLoop = async () => {
+    while (true) {
+      if (options.signal?.aborted || options.isPaused?.()) {
+        return;
+      }
+      const idx = claimNextIndex();
+      if (idx === null) {
+        return;
+      }
+
+      const current = items[idx];
+      items[idx] = {
+        ...current,
+        status: "processing",
+        progress: 5,
+        error: null,
+      };
+      notify();
+
+      const controller = new AbortController();
+      const onOuterAbort = () => controller.abort();
+      options.signal?.addEventListener("abort", onOuterAbort, { once: true });
+
+      try {
+        if (options.signal?.aborted) {
+          throw new ProcessingError("Batch item cancelled.");
+        }
+        const result = await processor(current.file, {
+          itemId: current.id,
+          signal: controller.signal,
+          reportProgress: (pct) => {
+            if (items[idx].status === "processing") {
+              items[idx] = {
+                ...items[idx],
+                progress: Math.max(5, Math.min(99, Math.round(pct))),
+              };
+              notify();
+            }
+          },
+        });
+
+        if (options.signal?.aborted) {
+          items[idx] = {
+            ...items[idx],
+            status: "cancelled",
+            progress: 0,
+            output: null,
+            outputFilename: null,
+            error: "Cancelled by user.",
+          };
+        } else {
+          const uniqueOutName = ensureUniqueFilename(
+            result.filename,
+            usedOutputNames
+          );
+          items[idx] = {
+            ...items[idx],
+            status: "completed",
+            progress: 100,
+            output: { ...result, filename: uniqueOutName },
+            outputFilename: uniqueOutName,
+            error: null,
+          };
+        }
+      } catch (err) {
+        if (options.signal?.aborted) {
+          items[idx] = {
+            ...items[idx],
+            status: "cancelled",
+            progress: 0,
+            output: null,
+            outputFilename: null,
+            error: "Cancelled by user.",
+          };
+        } else {
+          items[idx] = {
+            ...items[idx],
+            status: "failed",
+            progress: 0,
+            output: null,
+            outputFilename: null,
+            error: getErrorMessage(err, `Failed to process "${current.sourceFilename}".`),
+          };
+        }
+      } finally {
+        options.signal?.removeEventListener("abort", onOuterAbort);
+        notify();
+      }
+    }
+  };
+
+  const workers = Array.from({ length: concurrency }, () => workerLoop());
+  await Promise.all(workers);
+
+  if (options.signal?.aborted) {
+    for (let i = 0; i < items.length; i += 1) {
+      if (items[i].status === "queued") {
+        items[i] = {
+          ...items[i],
+          status: "cancelled",
+          progress: 0,
+          error: "Cancelled by user.",
+        };
+      }
+    }
+    notify();
+  }
+
+  return items;
+}
+
+/**
+ * Package all completed batch outputs + a summary manifest into a single downloadable ZIP archive.
+ */
+export async function buildBatchZipArchive(
+  items: readonly BatchQueueItem[],
+  zipBaseName = "kagojkit-batch",
+  onProgress?: (percent: number) => void
+): Promise<BatchZipArchiveResult> {
+  const completedItems = items.filter(
+    (it) => it.status === "completed" && it.output !== null
+  );
+  if (completedItems.length === 0) {
+    throw new ProcessingError(
+      "No completed outputs are available to package into a ZIP archive."
+    );
+  }
+
+  onProgress?.(10);
+  const zip = new JSZip();
+  const usedNames = new Set<string>(["batch-manifest.json", "batch-manifest.txt"]);
+
+  const manifestEntries: BatchManifestEntry[] = [];
+
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (item.status === "completed" && item.output) {
+      const safeName = ensureUniqueFilename(
+        item.outputFilename ?? item.output.filename,
+        usedNames
+      );
+      const bytes = new Uint8Array(await item.output.blob.arrayBuffer());
+      zip.file(safeName, bytes);
+      manifestEntries.push({
+        sourceFilename: item.sourceFilename,
+        outputFilename: safeName,
+        status: item.status,
+        sizeBytes: item.sizeBytes,
+        error: null,
+      });
+    } else {
+      manifestEntries.push({
+        sourceFilename: item.sourceFilename,
+        outputFilename: null,
+        status: item.status,
+        sizeBytes: item.sizeBytes,
+        error: item.error,
+      });
+    }
+    onProgress?.(10 + Math.round(((i + 1) / items.length) * 50));
+  }
+
+  zip.file(
+    "batch-manifest.json",
+    JSON.stringify(
+      {
+        generatedAt: new Date().toISOString(),
+        totalFiles: items.length,
+        completedCount: completedItems.length,
+        failedOrSkippedCount: items.length - completedItems.length,
+        entries: manifestEntries,
+      },
+      null,
+      2
+    )
+  );
+
+  const txtLines = [
+    "KagojKit Batch Processing Summary",
+    `Generated: ${new Date().toISOString()}`,
+    `Total: ${items.length} | Completed: ${completedItems.length} | Failed/Cancelled: ${items.length - completedItems.length}`,
+    "",
+    ...manifestEntries.map(
+      (e, idx) =>
+        `${idx + 1}. ${e.sourceFilename} -> ${e.outputFilename ?? "NONE"} [${e.status}]${e.error ? ` — ${e.error}` : ""}`
+    ),
+  ];
+  zip.file("batch-manifest.txt", txtLines.join("\n"));
+
+  const zipBytes = await zip.generateAsync(
+    { type: "uint8array", compression: "DEFLATE" },
+    (meta) => {
+      onProgress?.(60 + Math.round(meta.percent * 0.4));
+    }
+  );
+
+  const blob = createBlob(zipBytes, "application/zip");
+  onProgress?.(100);
+
+  return {
+    zipResult: {
+      filename: `${zipBaseName}-results.zip`,
+      blob,
+    },
+    includedCount: completedItems.length,
+    failedCount: items.length - completedItems.length,
+    manifestEntries,
+  };
+}
+

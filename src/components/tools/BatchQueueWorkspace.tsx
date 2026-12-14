@@ -1,0 +1,570 @@
+"use client";
+
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  AlertTriangle,
+  Archive,
+  CheckCircle2,
+  Download,
+  FolderArchive,
+  Loader2,
+  Pause,
+  Play,
+  RotateCcw,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  X,
+  XCircle,
+} from "lucide-react";
+import {
+  buildBatchZipArchive,
+  computeBatchSummary,
+  createBatchQueueItems,
+  resetFailedItemsForRetry,
+  runBatchQueue,
+  type BatchFileProcessor,
+  type BatchQueueItem,
+} from "@/lib/batch-queue";
+import { getErrorMessage } from "@/lib/processors/shared/errors";
+import { formatFileSize } from "@/lib/processors/shared/files";
+import type { ToolUploadConfig } from "@/types/file-tool";
+import { cn } from "@/lib/utils";
+
+export type WorkspaceProcessMode = "single" | "batch";
+
+export interface BatchModeSwitchProps {
+  readonly toolName: string;
+  readonly mode: WorkspaceProcessMode;
+  readonly onChange: (mode: WorkspaceProcessMode) => void;
+  readonly disabled?: boolean;
+}
+
+export function BatchModeSwitch({
+  toolName,
+  mode,
+  onChange,
+  disabled = false,
+}: BatchModeSwitchProps) {
+  return (
+    <div
+      role="tablist"
+      aria-label={`${toolName} processing mode`}
+      className="inline-flex rounded-xl border border-border bg-muted/40 p-1"
+    >
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === "single"}
+        disabled={disabled}
+        onClick={() => onChange("single")}
+        className={cn(
+          "rounded-lg px-3.5 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50",
+          mode === "single"
+            ? "bg-background text-foreground shadow-xs"
+            : "text-muted-foreground hover:text-foreground"
+        )}
+      >
+        Single File
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === "batch"}
+        disabled={disabled}
+        onClick={() => onChange("batch")}
+        className={cn(
+          "rounded-lg px-3.5 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50",
+          mode === "batch"
+            ? "bg-background text-foreground shadow-xs"
+            : "text-muted-foreground hover:text-foreground"
+        )}
+      >
+        Batch Queue (ZIP)
+      </button>
+    </div>
+  );
+}
+
+export interface BatchQueueWorkspaceProps {
+  readonly toolName: string;
+  readonly zipBaseName: string;
+  readonly uploadConfig: ToolUploadConfig;
+  readonly processFile: BatchFileProcessor;
+  readonly renderOptionsPanel?: (disabled: boolean) => ReactNode;
+  readonly validateBeforeStart?: () => string | null;
+  readonly concurrency?: number;
+}
+
+export function BatchQueueWorkspace({
+  toolName,
+  zipBaseName,
+  uploadConfig,
+  processFile,
+  renderOptionsPanel,
+  validateBeforeStart,
+  concurrency = 2,
+}: BatchQueueWorkspaceProps) {
+  const inputId = useId();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [items, setItems] = useState<BatchQueueItem[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isRunning, setIsRunning] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [zipProgress, setZipProgress] = useState<number | null>(null);
+  const [batchError, setBatchError] = useState<string | null>(null);
+
+  const itemsRef = useRef<BatchQueueItem[]>([]);
+  const isPausedRef = useRef(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
+  useEffect(() => {
+    isPausedRef.current = isPaused;
+  }, [isPaused]);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  const summary = useMemo(() => computeBatchSummary(items), [items]);
+
+  const addFilesToQueue = useCallback(
+    (fileList: FileList | null) => {
+      if (!fileList || fileList.length === 0) return;
+      setBatchError(null);
+      const newItems = createBatchQueueItems(Array.from(fileList), uploadConfig);
+      setItems((prev) => [...prev, ...newItems]);
+    },
+    [uploadConfig]
+  );
+
+  const startQueue = async (queueToRun: readonly BatchQueueItem[]) => {
+    if (validateBeforeStart) {
+      const validationMsg = validateBeforeStart();
+      if (validationMsg) {
+        setBatchError(validationMsg);
+        return;
+      }
+    }
+
+    setBatchError(null);
+    setIsPaused(false);
+    isPausedRef.current = false;
+    setIsRunning(true);
+
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    try {
+      const updated = await runBatchQueue(queueToRun, processFile, {
+        concurrency,
+        signal: controller.signal,
+        isPaused: () => isPausedRef.current,
+        onItemsChange: (nextItems) => {
+          setItems(nextItems);
+        },
+      });
+      setItems(updated);
+    } catch (err) {
+      setBatchError(
+        getErrorMessage(err, `Batch ${toolName} encountered an error.`)
+      );
+    } finally {
+      setIsRunning(false);
+      abortControllerRef.current = null;
+    }
+  };
+
+  const handleStart = () => {
+    void startQueue(itemsRef.current);
+  };
+
+  const handlePause = () => {
+    setIsPaused(true);
+    isPausedRef.current = true;
+  };
+
+  const handleResume = () => {
+    setIsPaused(false);
+    isPausedRef.current = false;
+    void startQueue(itemsRef.current);
+  };
+
+  const handleCancel = () => {
+    setIsPaused(false);
+    isPausedRef.current = false;
+    abortControllerRef.current?.abort();
+  };
+
+  const handleRetryFailed = () => {
+    const reset = resetFailedItemsForRetry(itemsRef.current);
+    setItems(reset);
+    void startQueue(reset);
+  };
+
+  const handleRemoveItem = (id: string) => {
+    setItems((prev) => prev.filter((it) => it.id !== id));
+  };
+
+  const handleClearAll = () => {
+    abortControllerRef.current?.abort();
+    setIsRunning(false);
+    setIsPaused(false);
+    setItems([]);
+    setBatchError(null);
+    setZipProgress(null);
+  };
+
+  const triggerSingleDownload = (item: BatchQueueItem) => {
+    if (!item.output) return;
+    const url = URL.createObjectURL(item.output.blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = item.outputFilename ?? item.output.filename;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleDownloadZip = async () => {
+    setBatchError(null);
+    setZipProgress(5);
+    try {
+      const archive = await buildBatchZipArchive(
+        itemsRef.current,
+        zipBaseName,
+        (pct) => setZipProgress(pct)
+      );
+      const url = URL.createObjectURL(archive.zipResult.blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = archive.zipResult.filename;
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch (err) {
+      setBatchError(getErrorMessage(err, "Failed to build ZIP archive."));
+    } finally {
+      setTimeout(() => setZipProgress(null), 600);
+    }
+  };
+
+  const acceptAttr = [
+    ...uploadConfig.acceptMimeTypes,
+    ...uploadConfig.acceptExtensions,
+  ].join(",");
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900 dark:text-emerald-200">
+        <ShieldCheck className="h-4 w-4 shrink-0" />
+        <span>
+          Batch Mode ({toolName}): All {items.length > 0 ? `${items.length} ` : ""}files are processed locally in your browser (concurrency {concurrency}) and packaged into a ZIP without any server uploads.
+        </span>
+      </div>
+
+      {/* Multi-file Dropzone */}
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label={`Select multiple files for batch ${toolName}`}
+        onClick={() => fileInputRef.current?.click()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            fileInputRef.current?.click();
+          }
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDragging(true);
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDragging(false);
+          addFilesToQueue(e.dataTransfer.files);
+        }}
+        className={cn(
+          "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition",
+          isDragging
+            ? "border-primary bg-primary/5"
+            : "border-border bg-muted/20 hover:border-primary/60 hover:bg-muted/30"
+        )}
+      >
+        <Upload className="h-7 w-7 text-primary" />
+        <p className="text-sm font-medium text-foreground">
+          Drop multiple files here or click to add to batch queue
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {uploadConfig.inputGuidance} • Multiple files supported
+        </p>
+        <input
+          ref={fileInputRef}
+          id={inputId}
+          type="file"
+          multiple
+          accept={acceptAttr}
+          onChange={(e) => {
+            addFilesToQueue(e.target.files);
+            e.target.value = "";
+          }}
+          className="sr-only"
+        />
+      </div>
+
+      {renderOptionsPanel && (
+        <div className="rounded-xl border border-border bg-muted/20 p-4">
+          {renderOptionsPanel(isRunning)}
+        </div>
+      )}
+
+      {batchError && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>{batchError}</span>
+        </div>
+      )}
+
+      {/* Batch Controls & Progress */}
+      {items.length > 0 && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 p-4">
+            <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
+              <span className="font-semibold text-foreground">
+                Queue: {summary.total}
+              </span>
+              <span className="text-emerald-700 dark:text-emerald-300">
+                Completed: {summary.completed}
+              </span>
+              {summary.failed > 0 && (
+                <span className="text-destructive">
+                  Failed: {summary.failed}
+                </span>
+              )}
+              {summary.cancelled > 0 && (
+                <span className="text-amber-700 dark:text-amber-300">
+                  Cancelled: {summary.cancelled}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {!isRunning && summary.queued > 0 && (
+                <button
+                  type="button"
+                  onClick={handleStart}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-xs hover:opacity-95 sm:text-sm"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  {isPaused ? "Resume Batch" : "Start Batch"}
+                </button>
+              )}
+
+              {isRunning && !isPaused && (
+                <button
+                  type="button"
+                  onClick={handlePause}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-medium hover:bg-muted sm:text-sm"
+                >
+                  <Pause className="h-3.5 w-3.5" />
+                  Pause
+                </button>
+              )}
+
+              {isPaused && !isRunning && (
+                <button
+                  type="button"
+                  onClick={handleResume}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground sm:text-sm"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  Resume
+                </button>
+              )}
+
+              {isRunning && (
+                <button
+                  type="button"
+                  onClick={handleCancel}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2 text-xs font-medium text-destructive hover:bg-destructive/15 sm:text-sm"
+                >
+                  <XCircle className="h-3.5 w-3.5" />
+                  Cancel
+                </button>
+              )}
+
+              {!isRunning && (summary.failed > 0 || summary.cancelled > 0) && (
+                <button
+                  type="button"
+                  onClick={handleRetryFailed}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-900 hover:bg-amber-500/20 dark:text-amber-200 sm:text-sm"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Retry Failed
+                </button>
+              )}
+
+              {summary.completed > 0 && !isRunning && (
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadZip()}
+                  disabled={zipProgress !== null}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60 sm:text-sm"
+                >
+                  {zipProgress !== null ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Zipping ({zipProgress}%)...
+                    </>
+                  ) : (
+                    <>
+                      <FolderArchive className="h-3.5 w-3.5" />
+                      Download All as ZIP ({summary.completed})
+                    </>
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleClearAll}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground sm:text-sm"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Clear
+              </button>
+            </div>
+          </div>
+
+          {/* Overall Progress */}
+          <div className="space-y-1">
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span>Overall Batch Progress</span>
+              <span>{summary.overallPercent}%</span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full bg-primary transition-all duration-300"
+                style={{ width: `${summary.overallPercent}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Queue List */}
+          <ul
+            aria-label="Batch file queue"
+            className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-background"
+          >
+            {items.map((item) => (
+              <li
+                key={item.id}
+                className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate text-sm font-medium text-foreground">
+                      {item.sourceFilename}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      ({formatFileSize(item.sizeBytes)})
+                    </span>
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
+                        item.status === "completed" &&
+                          "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+                        item.status === "processing" &&
+                          "bg-blue-500/15 text-blue-700 dark:text-blue-300",
+                        item.status === "failed" &&
+                          "bg-destructive/15 text-destructive",
+                        item.status === "cancelled" &&
+                          "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                        item.status === "queued" &&
+                          "bg-muted text-muted-foreground"
+                      )}
+                    >
+                      {item.status === "completed" && (
+                        <CheckCircle2 className="h-3 w-3" />
+                      )}
+                      {item.status === "processing" && (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      )}
+                      {item.status}
+                    </span>
+                  </div>
+
+                  {item.status === "processing" && (
+                    <div className="h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full bg-blue-600 transition-all"
+                        style={{ width: `${item.progress}%` }}
+                      />
+                    </div>
+                  )}
+
+                  {item.error && (
+                    <p className="text-xs text-destructive">{item.error}</p>
+                  )}
+
+                  {item.outputFilename && (
+                    <p className="text-xs text-muted-foreground">
+                      Output: {item.outputFilename}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 self-end sm:self-center">
+                  {item.status === "completed" && item.output && (
+                    <button
+                      type="button"
+                      onClick={() => triggerSingleDownload(item)}
+                      aria-label={`Download ${item.outputFilename ?? item.sourceFilename}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium hover:bg-muted"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Save
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveItem(item.id)}
+                    disabled={item.status === "processing"}
+                    aria-label={`Remove ${item.sourceFilename} from queue`}
+                    className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {items.length === 0 && (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Archive className="h-3.5 w-3.5 shrink-0" />
+          <span>
+            Add 2 or more files above to process them together and download a
+            single ZIP archive with a manifest.
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}

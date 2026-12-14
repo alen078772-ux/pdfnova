@@ -4,6 +4,11 @@ import { useState } from "react";
 import { Info } from "lucide-react";
 import { ActiveToolShell } from "@/components/tools/ActiveToolShell";
 import {
+  BatchModeSwitch,
+  BatchQueueWorkspace,
+  type WorkspaceProcessMode,
+} from "@/components/tools/BatchQueueWorkspace";
+import {
   addPageNumbersFile,
   type HorizontalPosition,
   type VerticalPosition,
@@ -25,100 +30,144 @@ export function ProtectPdfWorkspace({
   toolName,
   uploadConfig,
 }: SecurityPdfWorkspaceProps) {
+  const [workMode, setWorkMode] = useState<WorkspaceProcessMode>("single");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [allowPrinting, setAllowPrinting] = useState(true);
   const [allowCopying, setAllowCopying] = useState(true);
 
-  return (
-    <ActiveToolShell
-      toolName={toolName}
-      uploadConfig={uploadConfig}
-      actionLabel="Protect PDF"
-      onProcess={(files) =>
-        protectPdfFile(files[0], {
-          password,
-          confirmPassword,
-          allowPrinting,
-          allowCopying,
-        })
-      }
-      renderControls={({ isProcessing }) => (
-        <div className="space-y-4 rounded-xl border border-border bg-background p-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="protect-password"
-                className="text-sm font-medium text-foreground"
-              >
-                Password
-              </label>
-              <input
-                id="protect-password"
-                type="password"
-                value={password}
-                disabled={isProcessing}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password"
-                autoComplete="new-password"
-                className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="protect-confirm-password"
-                className="text-sm font-medium text-foreground"
-              >
-                Confirm Password
-              </label>
-              <input
-                id="protect-confirm-password"
-                type="password"
-                value={confirmPassword}
-                disabled={isProcessing}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter password"
-                autoComplete="new-password"
-                className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-6 text-sm">
-            <label className="inline-flex items-center gap-2 text-foreground">
-              <input
-                type="checkbox"
-                checked={allowPrinting}
-                disabled={isProcessing}
-                onChange={(e) => setAllowPrinting(e.target.checked)}
-                className="h-4 w-4 accent-primary"
-              />
-              <span>Allow printing</span>
-            </label>
-            <label className="inline-flex items-center gap-2 text-foreground">
-              <input
-                type="checkbox"
-                checked={allowCopying}
-                disabled={isProcessing}
-                onChange={(e) => setAllowCopying(e.target.checked)}
-                className="h-4 w-4 accent-primary"
-              />
-              <span>Allow copying text/images</span>
-            </label>
-          </div>
-
-          <p className="flex items-start gap-2 text-xs text-muted-foreground">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              Uses RC4 128-bit PDF encryption via @pdfsmaller/pdf-encrypt-lite
-              (ASCII/Latin passwords; AES-256 and already-encrypted PDFs are not
-              supported).
-            </span>
-          </p>
+  const renderProtectControls = (isProcessing: boolean) => (
+    <div className="space-y-4 rounded-xl border border-border bg-background p-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <label
+            htmlFor="protect-password"
+            className="text-sm font-medium text-foreground"
+          >
+            Password
+          </label>
+          <input
+            id="protect-password"
+            type="password"
+            value={password}
+            disabled={isProcessing}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Enter password"
+            autoComplete="new-password"
+            className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
         </div>
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor="protect-confirm-password"
+            className="text-sm font-medium text-foreground"
+          >
+            Confirm Password
+          </label>
+          <input
+            id="protect-confirm-password"
+            type="password"
+            value={confirmPassword}
+            disabled={isProcessing}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Re-enter password"
+            autoComplete="new-password"
+            className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-6 text-sm">
+        <label className="inline-flex items-center gap-2 text-foreground">
+          <input
+            type="checkbox"
+            checked={allowPrinting}
+            disabled={isProcessing}
+            onChange={(e) => setAllowPrinting(e.target.checked)}
+            className="h-4 w-4 accent-primary"
+          />
+          <span>Allow printing</span>
+        </label>
+        <label className="inline-flex items-center gap-2 text-foreground">
+          <input
+            type="checkbox"
+            checked={allowCopying}
+            disabled={isProcessing}
+            onChange={(e) => setAllowCopying(e.target.checked)}
+            className="h-4 w-4 accent-primary"
+          />
+          <span>Allow copying text/images</span>
+        </label>
+      </div>
+
+      <p className="flex items-start gap-2 text-xs text-muted-foreground">
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>
+          Uses RC4 128-bit PDF encryption via @pdfsmaller/pdf-encrypt-lite
+          (ASCII/Latin passwords; AES-256 and already-encrypted PDFs are not
+          supported).
+        </span>
+      </p>
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <BatchModeSwitch
+          toolName={toolName}
+          mode={workMode}
+          onChange={setWorkMode}
+        />
+      </div>
+
+      {workMode === "batch" ? (
+        <BatchQueueWorkspace
+          toolName={toolName}
+          zipBaseName="kagojkit-protected-pdfs"
+          uploadConfig={uploadConfig}
+          renderOptionsPanel={renderProtectControls}
+          validateBeforeStart={() => {
+            if (!password.trim()) {
+              return "Enter a password before starting batch protection.";
+            }
+            if (password !== confirmPassword) {
+              return "Password and confirmation password do not match.";
+            }
+            return null;
+          }}
+          processFile={async (file, { reportProgress }) => {
+            reportProgress(25);
+            const result = await protectPdfFile(file, {
+              password,
+              confirmPassword,
+              allowPrinting,
+              allowCopying,
+            });
+            reportProgress(100);
+            return result;
+          }}
+        />
+      ) : (
+        <ActiveToolShell
+          toolName={toolName}
+          uploadConfig={uploadConfig}
+          actionLabel="Protect PDF"
+          onProcess={(files) =>
+            protectPdfFile(files[0], {
+              password,
+              confirmPassword,
+              allowPrinting,
+              allowCopying,
+            })
+          }
+          renderControls={({ isProcessing }) =>
+            renderProtectControls(isProcessing)
+          }
+        />
       )}
-    />
+    </div>
   );
 }
 

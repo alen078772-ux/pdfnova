@@ -11,6 +11,11 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
+import {
+  BatchModeSwitch,
+  BatchQueueWorkspace,
+  type WorkspaceProcessMode,
+} from "@/components/tools/BatchQueueWorkspace";
 import { DownloadButton } from "@/components/tools/DownloadButton";
 import { FileUploadZone } from "@/components/tools/FileUploadZone";
 import { ProcessingStatus } from "@/components/tools/ProcessingStatus";
@@ -41,6 +46,7 @@ export function PdfToPdfaWorkspace({
   toolName,
   uploadConfig,
 }: PdfToPdfaWorkspaceProps) {
+  const [workMode, setWorkMode] = useState<WorkspaceProcessMode>("single");
   const [selectedFiles, setSelectedFiles] = useState<SelectedFileItem[]>([]);
   const pdfFile = selectedFiles[0]?.file ?? null;
 
@@ -178,20 +184,94 @@ export function PdfToPdfaWorkspace({
       aria-label={`${toolName} workspace`}
       className="space-y-6 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-8"
     >
-      <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900 dark:text-emerald-200">
-        <ShieldCheck className="h-4 w-4 shrink-0" />
-        <span>
-          100% browser-side PDF/A preparation. Embeds XMP metadata and sRGB
-          OutputIntent locally with zero server uploads.
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <BatchModeSwitch
+          toolName={toolName}
+          mode={workMode}
+          onChange={setWorkMode}
+          disabled={processingState === "processing"}
+        />
       </div>
 
-      <FileUploadZone
-        config={uploadConfig}
-        files={selectedFiles}
-        onFilesChange={handleFilesChange}
-        disabled={processingState === "processing"}
-      />
+      {workMode === "batch" ? (
+        <BatchQueueWorkspace
+          toolName={toolName}
+          zipBaseName="kagojkit-pdfa-files"
+          uploadConfig={uploadConfig}
+          renderOptionsPanel={(disabled) => (
+            <div className="grid gap-4 rounded-xl border border-border bg-muted/20 p-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="batch-pdfa-profile"
+                  className="mb-1 block text-xs font-medium text-muted-foreground"
+                >
+                  Target PDF/A Profile
+                </label>
+                <select
+                  id="batch-pdfa-profile"
+                  value={profile}
+                  disabled={disabled}
+                  onChange={(e) => setProfile(e.target.value as PdfAProfile)}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                >
+                  <option value="PDF/A-2b">
+                    PDF/A-2b (Recommended — allows transparency)
+                  </option>
+                  <option value="PDF/A-1b">
+                    PDF/A-1b (Strict legacy baseline)
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="batch-pdfa-mode"
+                  className="mb-1 block text-xs font-medium text-muted-foreground"
+                >
+                  Conversion Strategy
+                </label>
+                <select
+                  id="batch-pdfa-mode"
+                  value={mode}
+                  disabled={disabled}
+                  onChange={(e) => setMode(e.target.value as PdfAConversionMode)}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                >
+                  <option value="preserve-vectors">
+                    Preserve Vectors + XMP &amp; OutputIntent
+                  </option>
+                  <option value="flatten-raster">
+                    Flatten Pages to sRGB Images (eliminates unembedded fonts)
+                  </option>
+                </select>
+              </div>
+            </div>
+          )}
+          processFile={async (file, { signal, reportProgress }) => {
+            const res = await convertPdfFileToPdfA(
+              file,
+              { profile, mode, signal },
+              undefined,
+              (update) => reportProgress(update.percent)
+            );
+            return res.pdfResult;
+          }}
+        />
+      ) : (
+        <>
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900 dark:text-emerald-200">
+            <ShieldCheck className="h-4 w-4 shrink-0" />
+            <span>
+              100% browser-side PDF/A preparation. Embeds XMP metadata and sRGB
+              OutputIntent locally with zero server uploads.
+            </span>
+          </div>
+
+          <FileUploadZone
+            config={uploadConfig}
+            files={selectedFiles}
+            onFilesChange={handleFilesChange}
+            disabled={processingState === "processing"}
+          />
 
       {pdfFile && (
         <div className="space-y-5">
@@ -442,6 +522,8 @@ export function PdfToPdfaWorkspace({
           ))}
         </ul>
       </div>
+        </>
+      )}
     </section>
   );
 }

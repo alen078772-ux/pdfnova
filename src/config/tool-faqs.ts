@@ -54,6 +54,11 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
         answer:
           "Yes. Rotation updates the PDF page rotation metadata directly without re-rasterizing text.",
       },
+      {
+        question: "Can I rotate multiple PDFs at once?",
+        answer:
+          "Yes. Switch to Batch Queue (ZIP) mode to add multiple PDFs, process them locally with per-file retry and cancellation support, and download all rotated files together as a ZIP archive.",
+      },
     ],
     relatedToolIds: ["delete-pdf-pages", "split-pdf", "merge-pdf"],
   },
@@ -113,6 +118,11 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
         question: "Is my password sent to any server?",
         answer:
           "No. Both the PDF and your password stay strictly inside browser memory during encryption.",
+      },
+      {
+        question: "Can I password-protect multiple PDFs in one batch?",
+        answer:
+          "Yes. Switch to Batch Queue (ZIP) mode to encrypt multiple PDFs locally in one queue and download the protected files in a single ZIP archive.",
       },
     ],
     relatedToolIds: ["unlock-pdf", "watermark-pdf", "merge-pdf"],
@@ -589,6 +599,11 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
         answer:
           "No. Rendering and .pptx generation happen 100% in browser memory using PDF.js and PptxGenJS.",
       },
+      {
+        question: "Can I convert multiple PDFs to PowerPoint in a batch?",
+        answer:
+          "Yes. Switch to Batch Queue (ZIP) mode to queue multiple PDFs sequentially in the browser and download all generated .pptx decks in one ZIP file.",
+      },
     ],
     relatedToolIds: ["pdf-to-jpg", "pdf-to-word", "jpg-to-pdf", "organize-pdf"],
   },
@@ -628,6 +643,11 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
         question: "What does Flatten Pages to sRGB Images mode do?",
         answer:
           "It renders each page to an sRGB image so unembedded fonts and unsupported transparency are eliminated, at the cost of making text non-selectable unless OCR is run.",
+      },
+      {
+        question: "Can I batch-prepare multiple PDFs for PDF/A?",
+        answer:
+          "Yes. Switch to Batch Queue (ZIP) mode to process multiple PDFs locally with progress tracking, per-file retry, and combined ZIP download.",
       },
     ],
     relatedToolIds: ["pdf-metadata-editor", "repair-pdf", "ocr-pdf", "unlock-pdf"],

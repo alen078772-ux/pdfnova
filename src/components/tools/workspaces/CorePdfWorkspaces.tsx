@@ -2,6 +2,11 @@
 
 import { useState } from "react";
 import { ActiveToolShell } from "@/components/tools/ActiveToolShell";
+import {
+  BatchModeSwitch,
+  BatchQueueWorkspace,
+  type WorkspaceProcessMode,
+} from "@/components/tools/BatchQueueWorkspace";
 import { deletePdfPagesFile } from "@/lib/processors/pdf/delete-pdf-pages";
 import {
   jpgFilesToPdf,
@@ -119,89 +124,119 @@ export function RotatePdfWorkspace({
   toolName,
   uploadConfig,
 }: CorePdfWorkspaceProps) {
+  const [workMode, setWorkMode] = useState<WorkspaceProcessMode>("single");
   const [angle, setAngle] = useState<RotationAngle>(90);
   const [scope, setScope] = useState<"all" | "selected">("all");
   const [pageRange, setPageRange] = useState("1");
 
-  return (
-    <ActiveToolShell
-      toolName={toolName}
-      uploadConfig={uploadConfig}
-      actionLabel="Rotate PDF"
-      onProcess={(files) =>
-        rotatePdfFile(files[0], {
-          angle,
-          scope,
-          pageRange: scope === "selected" ? pageRange : undefined,
-        })
-      }
-      renderControls={({ isProcessing }) => (
-        <div className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-3">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="rotate-angle"
-              className="text-sm font-medium text-foreground"
-            >
-              Rotation Angle
-            </label>
-            <select
-              id="rotate-angle"
-              value={angle}
-              disabled={isProcessing}
-              onChange={(e) =>
-                setAngle(Number(e.target.value) as RotationAngle)
-              }
-              className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value={90}>90° Clockwise</option>
-              <option value={180}>180°</option>
-              <option value={270}>270° (90° Counter-clockwise)</option>
-            </select>
-          </div>
+  const renderRotateControls = (isProcessing: boolean) => (
+    <div className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-3">
+      <div className="space-y-1.5">
+        <label
+          htmlFor="rotate-angle"
+          className="text-sm font-medium text-foreground"
+        >
+          Rotation Angle
+        </label>
+        <select
+          id="rotate-angle"
+          value={angle}
+          disabled={isProcessing}
+          onChange={(e) => setAngle(Number(e.target.value) as RotationAngle)}
+          className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <option value={90}>90° Clockwise</option>
+          <option value={180}>180°</option>
+          <option value={270}>270° (90° Counter-clockwise)</option>
+        </select>
+      </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="rotate-scope"
-              className="text-sm font-medium text-foreground"
-            >
-              Target Pages
-            </label>
-            <select
-              id="rotate-scope"
-              value={scope}
-              disabled={isProcessing}
-              onChange={(e) =>
-                setScope(e.target.value as "all" | "selected")
-              }
-              className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="all">All pages</option>
-              <option value="selected">Selected pages</option>
-            </select>
-          </div>
+      <div className="space-y-1.5">
+        <label
+          htmlFor="rotate-scope"
+          className="text-sm font-medium text-foreground"
+        >
+          Target Pages
+        </label>
+        <select
+          id="rotate-scope"
+          value={scope}
+          disabled={isProcessing}
+          onChange={(e) => setScope(e.target.value as "all" | "selected")}
+          className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <option value="all">All pages</option>
+          <option value="selected">Selected pages</option>
+        </select>
+      </div>
 
-          {scope === "selected" ? (
-            <div className="space-y-1.5">
-              <label
-                htmlFor="rotate-pages"
-                className="text-sm font-medium text-foreground"
-              >
-                Page Numbers (e.g. 1, 3-4)
-              </label>
-              <input
-                id="rotate-pages"
-                type="text"
-                value={pageRange}
-                disabled={isProcessing}
-                onChange={(e) => setPageRange(e.target.value)}
-                placeholder="e.g. 1, 3-4"
-                className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-          ) : null}
+      {scope === "selected" ? (
+        <div className="space-y-1.5">
+          <label
+            htmlFor="rotate-pages"
+            className="text-sm font-medium text-foreground"
+          >
+            Page Numbers (e.g. 1, 3-4)
+          </label>
+          <input
+            id="rotate-pages"
+            type="text"
+            value={pageRange}
+            disabled={isProcessing}
+            onChange={(e) => setPageRange(e.target.value)}
+            placeholder="e.g. 1, 3-4"
+            className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
         </div>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <BatchModeSwitch
+          toolName={toolName}
+          mode={workMode}
+          onChange={setWorkMode}
+        />
+      </div>
+
+      {workMode === "batch" ? (
+        <BatchQueueWorkspace
+          toolName={toolName}
+          zipBaseName="kagojkit-rotated-pdfs"
+          uploadConfig={uploadConfig}
+          renderOptionsPanel={renderRotateControls}
+          processFile={async (file, { reportProgress }) => {
+            reportProgress(25);
+            const result = await rotatePdfFile(file, {
+              angle,
+              scope,
+              pageRange: scope === "selected" ? pageRange : undefined,
+            });
+            reportProgress(100);
+            return result;
+          }}
+        />
+      ) : (
+        <ActiveToolShell
+          toolName={toolName}
+          uploadConfig={uploadConfig}
+          actionLabel="Rotate PDF"
+          onProcess={(files) =>
+            rotatePdfFile(files[0], {
+              angle,
+              scope,
+              pageRange: scope === "selected" ? pageRange : undefined,
+            })
+          }
+          renderControls={({ isProcessing }) =>
+            renderRotateControls(isProcessing)
+          }
+        />
       )}
-    />
+    </div>
   );
 }
 
