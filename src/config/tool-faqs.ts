@@ -282,5 +282,75 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
     ],
     relatedToolIds: ["image-converter", "resize-image-kb", "jpg-to-pdf"],
   },
+  "organize-pdf": {
+    faqs: [
+      {
+        question: "How does Organize PDF work without uploading my file?",
+        answer:
+          "KagojKit renders page thumbnails locally in your browser using pdfjs-dist and assembles your reordered, rotated, or duplicated pages using pdf-lib in browser memory.",
+      },
+      {
+        question: "Does organizing pages reduce PDF text or vector quality?",
+        answer:
+          "No. Organize PDF copies your original PDF pages directly without rasterizing them, preserving existing text, links, and page dimensions.",
+      },
+    ],
+    relatedToolIds: ["merge-pdf", "split-pdf", "delete-pdf-pages"],
+  },
+  "pdf-metadata-editor": {
+    faqs: [
+      {
+        question: "Which PDF metadata fields can I edit or remove?",
+        answer:
+          "You can inspect, update, or clear Title, Author, Subject, Keywords, Creator, Producer, Creation Date, Modification Date, and Document Language locally in your browser.",
+      },
+      {
+        question: "Does editing PDF metadata alter pages or upload my file?",
+        answer:
+          "No. Page content, dimensions, and rotation remain intact, and all metadata inspection and updates run 100% client-side in browser memory.",
+      },
+    ],
+    relatedToolIds: ["protect-pdf", "unlock-pdf", "organize-pdf"],
+  },
+  "extract-pdf-pages": {
+    faqs: [
+      {
+        question: "How can I export extracted PDF pages?",
+        answer:
+          "You can export extracted pages combined into a single PDF, as individual per-page PDF downloads, or bundled together inside a ZIP archive.",
+      },
+      {
+        question: "Are rotated pages and mixed page sizes preserved?",
+        answer:
+          "Yes. KagojKit copies selected pages directly with pdf-lib without rasterizing, preserving original dimensions, rotation metadata, and vector text.",
+      },
+    ],
+    relatedToolIds: ["split-pdf", "organize-pdf", "delete-pdf-pages"],
+  },
+  "crop-pdf": {
+    faqs: [
+      {
+        question: "Which crop presets are available?",
+        answer:
+          "You can choose from A4, A5, US Letter, Square, or enter custom dimensions in points, millimeters, or inches.",
+      },
+      {
+        question: "Can I apply different crop margins to different pages?",
+        answer:
+          "By default, identical margins are applied to all selected pages. You can select specific pages in the thumbnail grid and adjust margins for the selection.",
+      },
+      {
+        question: "Does cropping remove content permanently?",
+        answer:
+          "Cropping sets the PDF page's CropBox, which controls the visible area when viewed or printed. The original page content remains in the file. Use the Reset button to clear custom margins and presets, returning pages to their full MediaBox dimensions.",
+      },
+      {
+        question: "Are rotated pages and mixed page sizes handled correctly?",
+        answer:
+          "Yes. Crop PDF accounts for page rotation (0°, 90°, 180°, 270°) and processes each page according to its own dimensions without rasterizing vector content.",
+      },
+    ],
+    relatedToolIds: ["organize-pdf", "rotate-pdf", "delete-pdf-pages", "split-pdf"],
+  },
 };
 

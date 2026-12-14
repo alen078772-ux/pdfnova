@@ -32,6 +32,15 @@ export const toolUploadConfigs: Readonly<Record<string, ToolUploadConfig>> = {
     uploadInstruction: "Select or drop a PDF file to prepare page splitting.",
     inputGuidance: "Accepted format: Single PDF up to 50 MB.",
   },
+  "extract-pdf-pages": {
+    acceptMimeTypes: ["application/pdf"],
+    acceptExtensions: [".pdf"],
+    multiple: false,
+    maxFileSizeBytes: 50 * MB,
+    uploadInstruction:
+      "Select or drop a PDF file to preview thumbnails and extract pages locally.",
+    inputGuidance: "Accepted format: Single PDF up to 50 MB.",
+  },
   "rotate-pdf": {
     acceptMimeTypes: ["application/pdf"],
     acceptExtensions: [".pdf"],
@@ -46,6 +55,24 @@ export const toolUploadConfigs: Readonly<Record<string, ToolUploadConfig>> = {
     multiple: false,
     maxFileSizeBytes: 50 * MB,
     uploadInstruction: "Select or drop a PDF file to choose pages to remove.",
+    inputGuidance: "Accepted format: Single PDF up to 50 MB.",
+  },
+  "organize-pdf": {
+    acceptMimeTypes: ["application/pdf"],
+    acceptExtensions: [".pdf"],
+    multiple: false,
+    maxFileSizeBytes: 50 * MB,
+    uploadInstruction:
+      "Select or drop a PDF file to preview thumbnails and reorder, rotate, duplicate, or delete pages.",
+    inputGuidance: "Accepted format: Single PDF up to 50 MB.",
+  },
+  "pdf-metadata-editor": {
+    acceptMimeTypes: ["application/pdf"],
+    acceptExtensions: [".pdf"],
+    multiple: false,
+    maxFileSizeBytes: 50 * MB,
+    uploadInstruction:
+      "Select or drop a PDF file to view, edit, or clear document metadata locally.",
     inputGuidance: "Accepted format: Single PDF up to 50 MB.",
   },
   "pdf-to-jpg": {
@@ -98,6 +125,14 @@ export const toolUploadConfigs: Readonly<Record<string, ToolUploadConfig>> = {
     multiple: false,
     maxFileSizeBytes: 50 * MB,
     uploadInstruction: "Select or drop a PDF file to prepare page numbering.",
+    inputGuidance: "Accepted format: Single PDF up to 50 MB.",
+  },
+  "crop-pdf": {
+    acceptMimeTypes: ["application/pdf"],
+    acceptExtensions: [".pdf"],
+    multiple: false,
+    maxFileSizeBytes: 50 * MB,
+    uploadInstruction: "Select or drop a PDF file to crop pages visually.",
     inputGuidance: "Accepted format: Single PDF up to 50 MB.",
   },
   "resize-image-kb": {

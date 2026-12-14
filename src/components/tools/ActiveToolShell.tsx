@@ -20,6 +20,7 @@ export interface ActiveToolShellProps {
   readonly uploadConfig: ToolUploadConfig;
   readonly actionLabel: string;
   readonly minFiles?: number;
+  readonly disabled?: boolean;
   readonly onProcess: (files: readonly File[]) => Promise<ProcessingResult>;
   readonly renderControls?: (ctx: {
     readonly files: readonly SelectedFileItem[];
@@ -36,6 +37,7 @@ export function ActiveToolShell({
   uploadConfig,
   actionLabel,
   minFiles = 1,
+  disabled = false,
   onProcess,
   renderControls,
   className,
@@ -76,7 +78,7 @@ export function ActiveToolShell({
   };
 
   const handleRun = async () => {
-    if (isProcessing || !hasEnoughFiles) {
+    if (isProcessing || !hasEnoughFiles || disabled) {
       return;
     }
 
@@ -126,7 +128,7 @@ export function ActiveToolShell({
         <button
           type="button"
           onClick={handleRun}
-          disabled={isProcessing || !hasEnoughFiles}
+          disabled={isProcessing || !hasEnoughFiles || disabled}
           className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground shadow-xs transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isProcessing ? (

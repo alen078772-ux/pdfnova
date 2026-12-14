@@ -38,6 +38,14 @@ const SplitPdfWorkspace = dynamic(
   { loading: () => <WorkspaceLoadingSkeleton /> }
 );
 
+const ExtractPdfPagesWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/ExtractPdfPagesWorkspace").then(
+      (m) => m.ExtractPdfPagesWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
 const RotatePdfWorkspace = dynamic(
   () =>
     import("@/components/tools/workspaces/CorePdfWorkspaces").then(
@@ -50,6 +58,22 @@ const DeletePdfPagesWorkspace = dynamic(
   () =>
     import("@/components/tools/workspaces/CorePdfWorkspaces").then(
       (m) => m.DeletePdfPagesWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const OrganizePdfWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/OrganizePdfWorkspace").then(
+      (m) => m.OrganizePdfWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const PdfMetadataWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/PdfMetadataWorkspace").then(
+      (m) => m.PdfMetadataWorkspace
     ),
   { loading: () => <WorkspaceLoadingSkeleton /> }
 );
@@ -88,7 +112,7 @@ const UnlockPdfWorkspace = dynamic(
 
 const WatermarkPdfWorkspace = dynamic(
   () =>
-    import("@/components/tools/workspaces/SecurityPdfWorkspaces").then(
+    import("@/components/tools/workspaces/WatermarkPdfWorkspace").then(
       (m) => m.WatermarkPdfWorkspace
     ),
   { loading: () => <WorkspaceLoadingSkeleton /> }
@@ -96,7 +120,7 @@ const WatermarkPdfWorkspace = dynamic(
 
 const PageNumbersWorkspace = dynamic(
   () =>
-    import("@/components/tools/workspaces/SecurityPdfWorkspaces").then(
+    import("@/components/tools/workspaces/PageNumbersWorkspace").then(
       (m) => m.PageNumbersWorkspace
     ),
   { loading: () => <WorkspaceLoadingSkeleton /> }
@@ -166,6 +190,14 @@ const WebpHeicConverterWorkspace = dynamic(
   { loading: () => <WorkspaceLoadingSkeleton /> }
 );
 
+const CropPdfWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/CropPdfWorkspace").then(
+      (m) => m.CropPdfWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
 export interface ToolWorkspaceProps {
   readonly toolId: string;
   readonly toolName: string;
@@ -204,6 +236,13 @@ export function ToolWorkspace({
         return (
           <SplitPdfWorkspace toolName={toolName} uploadConfig={uploadConfig} />
         );
+      case "extract-pdf-pages":
+        return (
+          <ExtractPdfPagesWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
+        );
       case "rotate-pdf":
         return (
           <RotatePdfWorkspace toolName={toolName} uploadConfig={uploadConfig} />
@@ -211,6 +250,20 @@ export function ToolWorkspace({
       case "delete-pdf-pages":
         return (
           <DeletePdfPagesWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
+        );
+      case "organize-pdf":
+        return (
+          <OrganizePdfWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
+        );
+      case "pdf-metadata-editor":
+        return (
+          <PdfMetadataWorkspace
             toolName={toolName}
             uploadConfig={uploadConfig}
           />
@@ -291,6 +344,10 @@ export function ToolWorkspace({
         return <ExamPhotoMakerWorkspace />;
       case "webp-heic-converter":
         return <WebpHeicConverterWorkspace uploadConfig={uploadConfig} />;
+      case "crop-pdf":
+        return (
+          <CropPdfWorkspace toolName={toolName} uploadConfig={uploadConfig} />
+        );
       default:
         break;
     }

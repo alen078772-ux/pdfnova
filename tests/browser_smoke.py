@@ -11,8 +11,11 @@ BASE_URL = os.environ.get("KAGOJKIT_TEST_URL", "http://localhost:3108")
 ALL_TOOL_ROUTES = [
     "/merge-pdf",
     "/split-pdf",
+    "/extract-pdf-pages",
     "/rotate-pdf",
     "/delete-pdf-pages",
+    "/organize-pdf",
+    "/pdf-metadata-editor",
     "/pdf-to-jpg",
     "/jpg-to-pdf",
     "/protect-pdf",
