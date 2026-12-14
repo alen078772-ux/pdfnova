@@ -18,8 +18,8 @@ async function createMinimalPdfBytes(pageCount = 2): Promise<Uint8Array> {
 }
 
 describe("Tool inventory & configuration consistency", () => {
-  it("registers all 22 active tools with valid routes, upload configs, and FAQs", () => {
-    expect(tools).toHaveLength(22);
+  it("registers all 34 active tools with valid routes, upload configs, and FAQs", () => {
+    expect(tools).toHaveLength(34);
     const seenIds = new Set<string>();
     const seenHrefs = new Set<string>();
 

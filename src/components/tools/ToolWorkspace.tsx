@@ -198,6 +198,102 @@ const CropPdfWorkspace = dynamic(
   { loading: () => <WorkspaceLoadingSkeleton /> }
 );
 
+const SignPdfWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/SignPdfWorkspace").then(
+      (m) => m.SignPdfWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const EditPdfWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/EditPdfWorkspace").then(
+      (m) => m.EditPdfWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const RedactPdfWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/RedactPdfWorkspace").then(
+      (m) => m.RedactPdfWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const ComparePdfWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/ComparePdfWorkspace").then(
+      (m) => m.ComparePdfWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const RepairPdfWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/RepairPdfWorkspace").then(
+      (m) => m.RepairPdfWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const HtmlToPdfWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/HtmlToPdfWorkspace").then(
+      (m) => m.HtmlToPdfWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const OcrPdfWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/OcrPdfWorkspace").then(
+      (m) => m.OcrPdfWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const PdfToWordWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/PdfToWordWorkspace").then(
+      (m) => m.PdfToWordWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const WordToPdfWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/WordToPdfWorkspace").then(
+      (m) => m.WordToPdfWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const PdfToExcelWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/PdfToExcelWorkspace").then(
+      (m) => m.PdfToExcelWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const ExcelToPdfWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/ExcelToPdfWorkspace").then(
+      (m) => m.ExcelToPdfWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const PdfToPowerPointWorkspace = dynamic(
+  () =>
+    import("@/components/tools/PdfToPowerPointWorkspace").then(
+      (m) => m.PdfToPowerPointWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
 export interface ToolWorkspaceProps {
   readonly toolId: string;
   readonly toolName: string;
@@ -347,6 +443,57 @@ export function ToolWorkspace({
       case "crop-pdf":
         return (
           <CropPdfWorkspace toolName={toolName} uploadConfig={uploadConfig} />
+        );
+      case "sign-pdf":
+        return (
+          <SignPdfWorkspace toolName={toolName} uploadConfig={uploadConfig} />
+        );
+      case "edit-pdf":
+        return (
+          <EditPdfWorkspace toolName={toolName} uploadConfig={uploadConfig} />
+        );
+      case "redact-pdf":
+        return (
+          <RedactPdfWorkspace toolName={toolName} uploadConfig={uploadConfig} />
+        );
+      case "compare-pdf":
+        return (
+          <ComparePdfWorkspace toolName={toolName} uploadConfig={uploadConfig} />
+        );
+      case "repair-pdf":
+        return (
+          <RepairPdfWorkspace toolName={toolName} uploadConfig={uploadConfig} />
+        );
+      case "html-to-pdf":
+        return (
+          <HtmlToPdfWorkspace toolName={toolName} uploadConfig={uploadConfig} />
+        );
+      case "ocr-pdf":
+        return (
+          <OcrPdfWorkspace toolName={toolName} uploadConfig={uploadConfig} />
+        );
+      case "pdf-to-word":
+        return (
+          <PdfToWordWorkspace toolName={toolName} uploadConfig={uploadConfig} />
+        );
+      case "word-to-pdf":
+        return (
+          <WordToPdfWorkspace toolName={toolName} uploadConfig={uploadConfig} />
+        );
+      case "pdf-to-excel":
+        return (
+          <PdfToExcelWorkspace toolName={toolName} uploadConfig={uploadConfig} />
+        );
+      case "excel-to-pdf":
+        return (
+          <ExcelToPdfWorkspace toolName={toolName} uploadConfig={uploadConfig} />
+        );
+      case "pdf-to-powerpoint":
+        return (
+          <PdfToPowerPointWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
         );
       default:
         break;

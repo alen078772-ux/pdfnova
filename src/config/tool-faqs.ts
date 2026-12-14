@@ -352,5 +352,245 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
     ],
     relatedToolIds: ["organize-pdf", "rotate-pdf", "delete-pdf-pages", "split-pdf"],
   },
+  "sign-pdf": {
+    faqs: [
+      {
+        question: "Are my PDF and signature uploaded to any server?",
+        answer:
+          "No. Your PDF and signature are processed entirely in your browser. Files are never uploaded to our servers.",
+      },
+      {
+        question: "Does Sign PDF flatten signatures into the exported PDF?",
+        answer:
+          "Yes. Signatures are embedded and flattened directly into the PDF page content as graphics, leaving no editable HTML overlays. Note that this provides visual electronic signature graphics rather than cryptographic certificate-based digital signatures.",
+      },
+      {
+        question: "Can I place signatures on multiple pages and rotated PDFs?",
+        answer:
+          "Yes. You can navigate across pages, place multiple signatures, resize them while preserving aspect ratio, and export PDFs with 0°, 90°, 180°, or 270° page rotations.",
+      },
+    ],
+    relatedToolIds: ["watermark-pdf", "page-numbers", "protect-pdf", "crop-pdf"],
+  },
+  "edit-pdf": {
+    faqs: [
+      {
+        question: "What annotations can I add with Edit PDF?",
+        answer:
+          "You can add multiline text boxes, rectangles and ellipses, transparent highlights, freehand drawings, PNG/JPEG images, and opaque whiteout cover annotations directly on PDF pages in your browser.",
+      },
+      {
+        question: "Is the whiteout tool a permanent secure redaction?",
+        answer:
+          "No. Whiteout places an opaque white visual cover rectangle over page graphics. It is a visual cover annotation only and is not guaranteed permanent or cryptographic redaction.",
+      },
+      {
+        question: "Are my PDF and annotations uploaded to a server?",
+        answer:
+          "No. All PDF rendering, annotation placement, and PDF flattening occur 100% locally in your browser with zero server uploads.",
+      },
+    ],
+    relatedToolIds: ["sign-pdf", "watermark-pdf", "page-numbers", "crop-pdf"],
+  },
+  "redact-pdf": {
+    faqs: [
+      {
+        question: "How does Redact PDF permanently remove sensitive information?",
+        answer:
+          "Unlike drawing an overlay box, Redact PDF rasterizes each affected page to a canvas, burns the black or white redaction fill directly into the pixel data, and rebuilds a fresh PDF page with zero original text, vectors, links, annotations, or form fields.",
+      },
+      {
+        question: "Are unaffected pages kept intact?",
+        answer:
+          "Yes. Pages without redaction regions are copied to the output PDF without rasterizing, while affected pages become flattened image-backed pages and lose selectable text.",
+      },
+      {
+        question: "Are my files uploaded for redaction?",
+        answer:
+          "No. Everything runs 100% locally in your browser with zero server uploads or localStorage persistence.",
+      },
+    ],
+    relatedToolIds: ["protect-pdf", "pdf-metadata-editor", "edit-pdf", "delete-pdf-pages"],
+  },
+  "compare-pdf": {
+    faqs: [
+      {
+        question: "How does Compare PDF detect changes between two documents?",
+        answer:
+          "Compare PDF extracts and normalizes text per page, aligns added, removed, reordered, and modified pages, computes line-level text diffs, and renders pages to normalized canvases to highlight visual pixel differences.",
+      },
+      {
+        question: "Can I compare PDFs with different page counts or page sizes?",
+        answer:
+          "Yes. The alignment engine identifies inserted and deleted pages, and visual comparison normalizes page dimensions before computing pixel differences.",
+      },
+      {
+        question: "Are my PDFs uploaded for comparison?",
+        answer:
+          "No. Both PDFs and the generated comparison report stay 100% in your browser with zero server uploads.",
+      },
+    ],
+    relatedToolIds: ["merge-pdf", "organize-pdf", "edit-pdf", "extract-pdf-pages"],
+  },
+  "repair-pdf": {
+    faqs: [
+      {
+        question: "What PDF issues can Repair PDF recover?",
+        answer:
+          "Repair PDF inspects headers, cross-reference tables, trailers, and EOF markers. It can trim leading non-PDF bytes, rebuild clean structure with pdf-lib, or fall back to tolerant PDF.js page recovery when xref/trailer structures are damaged.",
+      },
+      {
+        question: "Can Repair PDF fix every corrupted or encrypted PDF?",
+        answer:
+          "No. Severely truncated files, destroyed object streams, or encrypted PDFs without a password cannot be repaired. Unrecoverable files are reported honestly without exporting misleading output.",
+      },
+      {
+        question: "Will interactive forms or bookmarks be preserved?",
+        answer:
+          "Rebuilding or rasterizing a damaged PDF may drop interactive forms, annotations, bookmarks, or source metadata. A detailed repair report lists all stages and warnings.",
+      },
+    ],
+    relatedToolIds: ["unlock-pdf", "pdf-metadata-editor", "organize-pdf", "compress-pdf-kb"],
+  },
+  "html-to-pdf": {
+    faqs: [
+      {
+        question: "Does HTML & Text to PDF support Bengali and Unicode text?",
+        answer:
+          "Yes. KagojKit renders HTML and plain text using your browser's native Unicode and Bengali text shaping engine, preserving conjuncts and formatting without uploading anything.",
+      },
+      {
+        question: "Are scripts and external URLs blocked for security?",
+        answer:
+          "Yes. All <script>, <iframe>, <object>, inline event handlers (onclick, onload, etc.), and external http/https/file URLs are stripped before previewing or generating the PDF.",
+      },
+      {
+        question: "Can I customize page size, margins, headers, and page numbers?",
+        answer:
+          "Yes. You can choose A4, Letter, or Legal sizes, Portrait or Landscape orientation, custom margins in millimeters, optional header and footer text, and automatic page numbers.",
+      },
+    ],
+    relatedToolIds: ["merge-pdf", "page-numbers", "watermark-pdf", "compress-pdf-kb"],
+  },
+  "ocr-pdf": {
+    faqs: [
+      {
+        question: "How does OCR PDF work without uploading my files?",
+        answer:
+          "KagojKit runs Tesseract.js WebAssembly (WASM) locally in your browser. Your PDF pages are rendered on an in-browser canvas and recognized on your device without sending document bytes to any server.",
+      },
+      {
+        question: "Which OCR languages are supported?",
+        answer:
+          "English (eng), Bengali (ben), Hindi (hin), and bilingual combinations (eng+ben, eng+hin). On first use of a language, read-only traineddata model files are cached in your browser's IndexedDB.",
+      },
+      {
+        question: "Is OCR 100% accurate on every scan?",
+        answer:
+          "No. Low-resolution scans, skewed pages, handwriting, or noisy backgrounds can reduce accuracy. KagojKit reports per-page confidence scores and flags low-confidence pages.",
+      },
+    ],
+    relatedToolIds: ["repair-pdf", "compress-pdf-kb", "edit-pdf", "extract-pdf-pages"],
+  },
+  "pdf-to-word": {
+    faqs: [
+      {
+        question: "Does PDF to Word create a real editable .docx file?",
+        answer:
+          "Yes. KagojKit builds a standard OpenXML (.docx) archive in your browser containing structured paragraphs, headings, basic tables, and page breaks that open in Microsoft Word, Google Docs, and LibreOffice.",
+      },
+      {
+        question: "Can it convert scanned PDFs or Bengali/Hindi documents?",
+        answer:
+          "Yes. Unicode text (English, Bengali, Hindi) is preserved in UTF-8 XML. For scanned PDFs without selectable text, you can enable the optional local Tesseract OCR fallback.",
+      },
+      {
+        question: "Will complex PDF layouts look 100% identical in Word?",
+        answer:
+          "No. PDF is a fixed-layout format while Word is reflowable. Headings, paragraphs, and simple tables are reconstructed, but complex multi-column magazine layouts may be simplified.",
+      },
+    ],
+    relatedToolIds: ["ocr-pdf", "html-to-pdf", "extract-pdf-pages", "edit-pdf"],
+  },
+  "word-to-pdf": {
+    faqs: [
+      {
+        question: "Does Word to PDF work offline without uploading my .docx file?",
+        answer:
+          "Yes. KagojKit unpacks and parses the .docx OpenXML archive directly in your browser using JSZip and renders pages locally to PDF.",
+      },
+      {
+        question: "Which Word features and languages are supported?",
+        answer:
+          "Headings, paragraphs, bold/italic/underline, colors, alignment, tables, bulleted/numbered lists, embedded images, page breaks, and English/Bengali/Hindi Unicode text are supported.",
+      },
+      {
+        question: "Are macros or external links executed?",
+        answer:
+          "No. Embedded VBA macros and external relationship targets are blocked for security, and ZIP-bomb size/ratio guards protect your browser.",
+      },
+    ],
+    relatedToolIds: ["pdf-to-word", "html-to-pdf", "merge-pdf", "compress-pdf-kb"],
+  },
+  "pdf-to-excel": {
+    faqs: [
+      {
+        question: "How does PDF to Excel detect tables without uploading my PDF?",
+        answer:
+          "KagojKit inspects text item coordinates, row baselines, and horizontal column gaps directly in your browser using PDF.js, grouping multi-column rows into worksheets inside a valid .xlsx archive.",
+      },
+      {
+        question: "Are leading zeros and formula-like cells handled safely?",
+        answer:
+          "Yes. Cells are preserved as text by default so leading zeros (such as 00123 or IDs) are not stripped, and values starting with =, +, -, or @ are always stored as literal strings to prevent formula injection.",
+      },
+      {
+        question: "What happens if I upload a scanned PDF?",
+        answer:
+          "If no selectable text is found, KagojKit warns that OCR is needed instead of exporting an empty spreadsheet, and lets you opt into local Tesseract OCR fallback.",
+      },
+    ],
+    relatedToolIds: ["pdf-to-word", "ocr-pdf", "extract-pdf-pages", "repair-pdf"],
+  },
+  "excel-to-pdf": {
+    faqs: [
+      {
+        question: "Does Excel to PDF process my .xlsx file without uploading it?",
+        answer:
+          "Yes. KagojKit unpacks and parses .xlsx worksheets directly in your browser using JSZip and renders printable PDF pages locally.",
+      },
+      {
+        question: "Are legacy .xls files, macros, or formulas supported?",
+        answer:
+          "Modern .xlsx workbooks are supported. Legacy binary .xls files are detected and flagged with guidance to save as .xlsx. Macros and formulas are never executed—cached values or literal formula text are shown safely.",
+      },
+      {
+        question: "How does KagojKit handle wide spreadsheets?",
+        answer:
+          "You can choose Landscape orientation, Fit Sheet Width to Page, Fit Entire Sheet on 1 Page, or Actual Size (which splits wide columns across pages) with automatic wide-sheet warnings.",
+      },
+    ],
+    relatedToolIds: ["pdf-to-excel", "word-to-pdf", "merge-pdf", "compress-pdf-kb"],
+  },
+  "pdf-to-powerpoint": {
+    faqs: [
+      {
+        question: "How does PDF to PowerPoint preserve page layout?",
+        answer:
+          "KagojKit renders every PDF page in your browser using PDF.js at high resolution and places each page as a full-bleed or proportionally centered image inside a .pptx presentation.",
+      },
+      {
+        question: "Are portrait, landscape, and mixed page sizes supported?",
+        answer:
+          "Yes. Slide dimensions match page 1 in inches, and pages with different aspect ratios are proportionally fitted and centered without distortion.",
+      },
+      {
+        question: "Are my PDFs uploaded to any server?",
+        answer:
+          "No. Rendering and .pptx generation happen 100% in browser memory using PDF.js and PptxGenJS.",
+      },
+    ],
+    relatedToolIds: ["pdf-to-jpg", "pdf-to-word", "jpg-to-pdf", "organize-pdf"],
+  },
 };
 
