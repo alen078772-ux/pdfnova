@@ -318,6 +318,17 @@ export const toolUploadConfigs: Readonly<Record<string, ToolUploadConfig>> = {
     uploadInstruction: "Select or drop a PDF to convert each page into a PowerPoint (.pptx) slide locally.",
     inputGuidance: "Accepted format: Single PDF up to 50 MB.",
   },
+  "powerpoint-to-pdf": {
+    acceptMimeTypes: [
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "application/vnd.ms-powerpoint",
+    ],
+    acceptExtensions: [".pptx", ".ppt"],
+    multiple: false,
+    maxFileSizeBytes: 50 * MB,
+    uploadInstruction: "Select or drop a PowerPoint (.pptx) file to convert slides to PDF locally.",
+    inputGuidance: "Accepted format: Single .pptx file up to 50 MB (legacy .ppt is detected with guidance to save as .pptx).",
+  },
 };
 
 /**

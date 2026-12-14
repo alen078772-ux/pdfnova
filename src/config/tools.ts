@@ -361,6 +361,18 @@ export const tools: readonly ToolDefinition[] = [
     popular: true,
   },
   {
+    id: "powerpoint-to-pdf",
+    name: "PowerPoint to PDF (PPTX)",
+    description: "Convert PowerPoint (.pptx) slides, shapes, tables, images, and Unicode text to PDF locally.",
+    href: "/powerpoint-to-pdf",
+    category: "pdf",
+    icon: Presentation,
+    keywords: ["powerpoint", "pptx", "ppt", "slides", "pdf", "convert", "presentation"],
+    color: CATEGORY_COLORS.pdf,
+    status: "available",
+    popular: true,
+  },
+  {
     id: "resize-image-kb",
     name: "Resize Image to KB",
     description: "Compress and resize photos to an exact target KB file size.",

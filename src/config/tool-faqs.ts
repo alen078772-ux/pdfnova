@@ -592,5 +592,25 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
     ],
     relatedToolIds: ["pdf-to-jpg", "pdf-to-word", "jpg-to-pdf", "organize-pdf"],
   },
+  "powerpoint-to-pdf": {
+    faqs: [
+      {
+        question: "Does PowerPoint to PDF work offline without uploading my .pptx?",
+        answer:
+          "Yes. KagojKit unpacks and renders .pptx slides directly in your browser using JSZip, Canvas2D, and pdf-lib.",
+      },
+      {
+        question: "Which slide elements are preserved?",
+        answer:
+          "Slide dimensions, backgrounds, shapes, bulleted/numbered text, Bengali/Hindi/English Unicode, tables, and embedded PNG/JPEG/GIF/WebP images are preserved.",
+      },
+      {
+        question: "Are legacy .ppt files or VBA macros supported?",
+        answer:
+          "Modern .pptx files are supported. Legacy binary .ppt files are detected with guidance to save as .pptx, and macros/external links are never executed.",
+      },
+    ],
+    relatedToolIds: ["pdf-to-powerpoint", "word-to-pdf", "excel-to-pdf", "compress-pdf-kb"],
+  },
 };
 
