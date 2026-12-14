@@ -248,7 +248,7 @@ const HtmlToPdfWorkspace = dynamic(
 
 const OcrPdfWorkspace = dynamic(
   () =>
-    import("@/components/tools/workspaces/OcrPdfWorkspace").then(
+    import("@/components/tools/OcrPdfWorkspace").then(
       (m) => m.OcrPdfWorkspace
     ),
   { loading: () => <WorkspaceLoadingSkeleton /> }

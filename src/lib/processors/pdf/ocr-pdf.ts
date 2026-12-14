@@ -46,6 +46,7 @@ export const OCR_LANGUAGE_OPTIONS: readonly OcrLanguageOption[] = [
 
 export const OCR_LOCAL_WORKER_PATH = "/tesseract/worker.min.js";
 export const OCR_LOCAL_CORE_PATH = "/tesseract";
+export const OCR_LOCAL_LANG_PATH = "/tesseract/lang-data";
 
 export interface OcrWordBox {
   readonly text: string;
@@ -371,6 +372,7 @@ export function createBrowserOcrBackend(): OcrBackend {
         worker = await createWorker(language, undefined, {
           workerPath: OCR_LOCAL_WORKER_PATH,
           corePath: OCR_LOCAL_CORE_PATH,
+          langPath: OCR_LOCAL_LANG_PATH,
           workerBlobURL: false,
           logger: (msg) => {
             if (typeof msg.progress === "number") {
