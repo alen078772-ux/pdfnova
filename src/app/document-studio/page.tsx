@@ -2,7 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DocumentStudioApp } from "@/components/studio/DocumentStudioApp";
 import { siteConfig } from "@/config/site";
-import { buildPageMetadata, serializeJsonLd } from "@/lib/seo";
+import {
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+  buildPageMetadata,
+  buildWebApplicationSchema,
+  serializeJsonLd,
+} from "@/lib/seo";
 
 const title = `Document Studio — ${siteConfig.name}`;
 const description = `All-in-one client-side document scanner, perspective crop, enhance, PDF export, duplex print, passport photo, and ID card studio in ${siteConfig.name}.`;
@@ -63,25 +69,43 @@ const studioFaqs = [
   },
 ] as const;
 
-const studioFaqSchema = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: studioFaqs.map((item) => ({
-    "@type": "Question",
-    name: item.question,
-    acceptedAnswer: {
-      "@type": "Answer",
-      text: item.answer,
-    },
-  })),
-};
+const studioFaqSchema = buildFaqSchema(studioFaqs);
+const studioBreadcrumbSchema = buildBreadcrumbSchema([
+  { name: siteConfig.name, url: siteConfig.url },
+  { name: "Document Studio", url: `${siteConfig.url}/document-studio` },
+]);
+const studioWebAppSchema = buildWebApplicationSchema({
+  name: title,
+  description,
+  url: `${siteConfig.url}/document-studio`,
+  featureList: [
+    "Multi-page document scanner and perspective crop",
+    "Image enhancement and background cleanup",
+    "Passport Photo and ID Card Studio",
+    "Client-side PDF export and ZIP project backup",
+  ],
+});
 
 export default function DocumentStudioPage() {
   return (
     <>
+      {studioFaqSchema ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(studioFaqSchema) }}
+        />
+      ) : null}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(studioFaqSchema) }}
+        dangerouslySetInnerHTML={{
+          __html: serializeJsonLd(studioBreadcrumbSchema),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: serializeJsonLd(studioWebAppSchema),
+        }}
       />
       <DocumentStudioApp />
 

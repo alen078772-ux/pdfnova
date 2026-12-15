@@ -15,8 +15,16 @@ import { metadata as softwareMetadata } from "@/app/software/page";
 import { metadata as termsMetadata } from "@/app/terms/page";
 import { metadata as tutorialsMetadata } from "@/app/tutorials/page";
 import { siteConfig } from "@/config/site";
-import { tools } from "@/config/tools";
-import { serializeJsonLd } from "@/lib/seo";
+import { toolSeoDetails } from "@/config/tool-faqs";
+import { getToolById, tools } from "@/config/tools";
+import {
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+  buildOrganizationSchema,
+  buildWebApplicationSchema,
+  buildWebsiteSchema,
+  serializeJsonLd,
+} from "@/lib/seo";
 
 describe("SEO & Sitemap completeness", () => {
   it("sitemap includes homepage, all 18 tool routes, /privacy, and /terms without /offline", () => {
@@ -151,5 +159,51 @@ describe("Structured data serialization", () => {
       "@type": "WebSite",
       name: "KagojKit </script><script>alert(1)</script>",
     });
+  });
+
+  it("builds valid Organization, WebSite, BreadcrumbList, WebApplication, and FAQPage schemas without fake ratings", () => {
+    const org = buildOrganizationSchema();
+    const site = buildWebsiteSchema();
+    const crumbs = buildBreadcrumbSchema([
+      { name: "KagojKit", url: siteConfig.url },
+      { name: "Merge PDF", url: `${siteConfig.url}/merge-pdf` },
+    ]);
+    const app = buildWebApplicationSchema({
+      name: "Merge PDF — KagojKit",
+      description: "Merge PDFs locally",
+      url: `${siteConfig.url}/merge-pdf`,
+    });
+    const faq = buildFaqSchema([
+      { question: "Is it free?", answer: "Yes." },
+    ]);
+
+    expect(org["@type"]).toBe("Organization");
+    expect(site["@type"]).toBe("WebSite");
+    expect(crumbs["@type"]).toBe("BreadcrumbList");
+    expect(crumbs.itemListElement).toHaveLength(2);
+    expect(app["@type"]).toBe("WebApplication");
+    expect(app).not.toHaveProperty("aggregateRating");
+    expect(app).not.toHaveProperty("review");
+    expect(faq?.["@type"]).toBe("FAQPage");
+    expect(buildFaqSchema([])).toBeNull();
+  });
+
+  it("ensures every tool has FAQs and valid non-self-referencing related tool links", () => {
+    for (const tool of tools) {
+      const details = toolSeoDetails[tool.id];
+      expect(details, `Missing toolSeoDetails for ${tool.id}`).toBeDefined();
+      expect(details.faqs.length).toBeGreaterThanOrEqual(2);
+      for (const faq of details.faqs) {
+        expect(faq.question.trim().length).toBeGreaterThan(5);
+        expect(faq.answer.trim().length).toBeGreaterThan(10);
+      }
+      for (const relatedId of details.relatedToolIds) {
+        expect(relatedId).not.toBe(tool.id);
+        expect(
+          getToolById(relatedId),
+          `Broken relatedToolId "${relatedId}" in ${tool.id}`
+        ).toBeDefined();
+      }
+    }
   });
 });

@@ -7,7 +7,11 @@ import { Header } from "@/components/layout/Header";
 import { PwaRegister } from "@/components/shared/PwaRegister";
 import { ThemeProvider } from "@/components/shared/ThemeProvider";
 import { siteConfig } from "@/config/site";
-import { serializeJsonLd } from "@/lib/seo";
+import {
+  buildOrganizationSchema,
+  buildWebsiteSchema,
+  serializeJsonLd,
+} from "@/lib/seo";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -69,21 +73,8 @@ export const viewport: Viewport = {
   ],
 };
 
-const organizationSchema = {
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  name: siteConfig.name,
-  url: siteConfig.url,
-  description: siteConfig.description,
-};
-
-const websiteSchema = {
-  "@context": "https://schema.org",
-  "@type": "WebSite",
-  name: siteConfig.name,
-  url: siteConfig.url,
-  description: siteConfig.description,
-};
+const organizationSchema = buildOrganizationSchema();
+const websiteSchema = buildWebsiteSchema();
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

@@ -7,7 +7,12 @@ import { ToolWorkspace } from "@/components/tools/ToolWorkspace";
 import { siteConfig } from "@/config/site";
 import { getToolUploadConfig } from "@/config/tool-configs";
 import { getToolById, tools } from "@/config/tools";
-import { serializeJsonLd } from "@/lib/seo";
+import {
+  buildBreadcrumbSchema,
+  buildPageMetadata,
+  buildWebApplicationSchema,
+  serializeJsonLd,
+} from "@/lib/seo";
 
 interface ToolPageProps {
   readonly params: Promise<{ tool: string }>;
@@ -26,44 +31,15 @@ export async function generateMetadata({
   if (!toolDef) {
     return {
       title: `Tool Not Found — ${siteConfig.name}`,
+      robots: { index: false, follow: false },
     };
   }
 
-  const title = `${toolDef.name} — ${siteConfig.name}`;
-
-  return {
-    title,
+  return buildPageMetadata({
+    title: `${toolDef.name} — ${siteConfig.name}`,
     description: toolDef.description,
-    alternates: {
-      canonical: toolDef.href,
-    },
-    openGraph: {
-      title,
-      description: toolDef.description,
-      url: toolDef.href,
-      siteName: siteConfig.name,
-      type: "website",
-      images: [
-        {
-          url: "/opengraph-image",
-          width: 1200,
-          height: 630,
-          alt: title,
-        },
-      ],
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description: toolDef.description,
-      images: [
-        {
-          url: "/opengraph-image",
-          alt: title,
-        },
-      ],
-    },
-  };
+    path: toolDef.href,
+  });
 }
 
 export default async function ToolPage({ params }: ToolPageProps) {
@@ -76,39 +52,22 @@ export default async function ToolPage({ params }: ToolPageProps) {
 
   const uploadConfig = getToolUploadConfig(toolDef.id);
 
-  const breadcrumbSchema = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      {
-        "@type": "ListItem",
-        position: 1,
-        name: siteConfig.name,
-        item: siteConfig.url,
-      },
-      {
-        "@type": "ListItem",
-        position: 2,
-        name: toolDef.name,
-        item: `${siteConfig.url}${toolDef.href}`,
-      },
-    ],
-  };
+  const toolUrl = `${siteConfig.url}${toolDef.href}`;
+  const breadcrumbSchema = buildBreadcrumbSchema([
+    { name: siteConfig.name, url: siteConfig.url },
+    { name: toolDef.name, url: toolUrl },
+  ]);
 
-  const softwareAppSchema = {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
+  const webAppSchema = buildWebApplicationSchema({
     name: `${toolDef.name} — ${siteConfig.name}`,
     description: toolDef.description,
-    url: `${siteConfig.url}${toolDef.href}`,
-    applicationCategory: "UtilitiesApplication",
-    operatingSystem: "Any (Web Browser)",
-    offers: {
-      "@type": "Offer",
-      price: "0",
-      priceCurrency: "USD",
-    },
-  };
+    url: toolUrl,
+    featureList: [
+      "100% client-side browser processing",
+      `Supports ${uploadConfig.acceptExtensions.join(", ")}`,
+      "No file uploads to external servers",
+    ],
+  });
 
   return (
     <ToolPageLayout tool={toolDef}>
@@ -118,7 +77,7 @@ export default async function ToolPage({ params }: ToolPageProps) {
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(softwareAppSchema) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(webAppSchema) }}
       />
       <ToolWorkspace
         toolId={toolDef.id}

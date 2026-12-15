@@ -5,7 +5,7 @@ import { SmartSearch } from "@/components/home/SmartSearch";
 import { ToolCard } from "@/components/home/ToolCard";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { siteConfig } from "@/config/site";
-import { getPopularTools, getToolsByCategory } from "@/config/tools";
+import { getPopularTools, getToolsByCategory, tools } from "@/config/tools";
 
 export const metadata: Metadata = {
   title: `${siteConfig.name} — ${siteConfig.tagline}`,
@@ -59,7 +59,7 @@ const whyFeatures = [
   {
     title: "Everyday & Form-Ready Utilities",
     description:
-      "From merging PDFs to resizing photos to exact KB limits and preparing passport sheets, all 18 utilities live in one place.",
+      `From merging PDFs to resizing photos to exact KB limits and preparing passport sheets, all ${tools.length} utilities live in one place.`,
     icon: Layers,
     accentClass: "text-accent-smart bg-accent-smart/10",
   },
