@@ -10,6 +10,27 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [
+          { type: "header", key: "x-forwarded-proto", value: "http" },
+          { type: "header", key: "host", value: "(www\\.)?kagojkit\\.in" },
+        ],
+        destination: "https://kagojkit.in/:path*",
+        permanent: true,
+      },
+      {
+        source: "/:path*",
+        has: [
+          { type: "header", key: "host", value: "www\\.kagojkit\\.in" },
+        ],
+        destination: "https://kagojkit.in/:path*",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {

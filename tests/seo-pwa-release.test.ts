@@ -51,8 +51,19 @@ describe("SEO & Sitemap completeness", () => {
 
   it("robots allows public crawling and points to KagojKit sitemap", () => {
     const config = robots();
-    expect(config.sitemap).toBe(`${siteConfig.url}/sitemap.xml`);
+    expect(siteConfig.url).toBe("https://kagojkit.in");
+    expect(config.sitemap).toBe("https://kagojkit.in/sitemap.xml");
     expect(config.rules).toEqual({ userAgent: "*", allow: "/" });
+  });
+
+  it("next.config.ts enforces permanent HTTPS and apex domain redirects for kagojkit.in", () => {
+    const nextConfigSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "next.config.ts"),
+      "utf8"
+    );
+    expect(nextConfigSrc).toContain("x-forwarded-proto");
+    expect(nextConfigSrc).toContain("https://kagojkit.in/:path*");
+    expect(nextConfigSrc).toContain("permanent: true");
   });
 
   it("generates unique title, description, canonical, and Open Graph metadata for every tool", async () => {

@@ -25,13 +25,12 @@ function resolveSupportEmail(): string | null {
 function resolveSiteUrl(): string {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (explicit) {
-    return explicit.replace(/\/+$/, "");
-  }
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
-  }
-  if (process.env.VERCEL_URL) {
-    return `https://${process.env.VERCEL_URL}`;
+    const cleaned = explicit.replace(/\/+$/, "");
+    // Enforce canonical https://kagojkit.in if configured with http:// or www.
+    if (/^https?:\/\/(www\.)?kagojkit\.in$/i.test(cleaned)) {
+      return "https://kagojkit.in";
+    }
+    return cleaned;
   }
   return "https://kagojkit.in";
 }
