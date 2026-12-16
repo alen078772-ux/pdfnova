@@ -66,6 +66,14 @@ describe("SEO & Sitemap completeness", () => {
     expect(nextConfigSrc).toContain("permanent: true");
     expect(nextConfigSrc).toContain("Content-Security-Policy");
     expect(nextConfigSrc).toContain("Strict-Transport-Security");
+    expect(nextConfigSrc).toContain("X-Content-Type-Options");
+    expect(nextConfigSrc).toContain("X-Frame-Options");
+    expect(nextConfigSrc).toContain("Referrer-Policy");
+    expect(nextConfigSrc).toContain("Permissions-Policy");
+    expect(nextConfigSrc).toContain("object-src 'none'");
+    expect(nextConfigSrc).toContain("frame-ancestors 'none'");
+    expect(nextConfigSrc).toContain("worker-src 'self' blob:");
+    expect(nextConfigSrc).toContain("'wasm-unsafe-eval'");
   });
 
   it("layout includes an accessible skip-to-main-content link targeting #main-content", () => {
