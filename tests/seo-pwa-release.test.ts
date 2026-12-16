@@ -64,6 +64,8 @@ describe("SEO & Sitemap completeness", () => {
     expect(nextConfigSrc).toContain("x-forwarded-proto");
     expect(nextConfigSrc).toContain("https://kagojkit.in/:path*");
     expect(nextConfigSrc).toContain("permanent: true");
+    expect(nextConfigSrc).toContain("Content-Security-Policy");
+    expect(nextConfigSrc).toContain("Strict-Transport-Security");
   });
 
   it("layout includes an accessible skip-to-main-content link targeting #main-content", () => {
