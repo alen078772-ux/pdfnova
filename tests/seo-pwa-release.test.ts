@@ -66,6 +66,16 @@ describe("SEO & Sitemap completeness", () => {
     expect(nextConfigSrc).toContain("permanent: true");
   });
 
+  it("layout includes an accessible skip-to-main-content link targeting #main-content", () => {
+    const layoutSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/app/layout.tsx"),
+      "utf8"
+    );
+    expect(layoutSrc).toContain('href="#main-content"');
+    expect(layoutSrc).toContain('id="main-content"');
+    expect(layoutSrc).toContain("Skip to main content");
+  });
+
   it("generates unique title, description, canonical, and Open Graph metadata for every tool", async () => {
     const seenTitles = new Set<string>();
     const seenDescriptions = new Set<string>();

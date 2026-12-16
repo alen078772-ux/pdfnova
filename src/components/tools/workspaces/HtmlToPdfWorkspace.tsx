@@ -42,7 +42,7 @@ export interface HtmlToPdfWorkspaceProps {
   readonly uploadConfig: ToolUploadConfig;
 }
 
-const SAMPLE_HTML = `<h1 style="color: #0f172a;">KagojKit Document Report</h1>
+const SAMPLE_HTML = `<h2 style="color: #0f172a;">KagojKit Document Report</h2>
 <p>Convert <strong>HTML</strong> and <em>plain text</em> directly into a clean multi-page PDF inside your browser.</p>
 <p style="background-color: #f1f5f9;">বাংলা ও ইংরেজি ইউনিকোড সাপোর্ট: কাগজকিট সম্পূর্ণ ব্রাউজারে কাজ করে এবং কোনো ফাইল সার্ভারে পাঠায় না।</p>
 <ul>
