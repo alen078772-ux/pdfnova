@@ -26,7 +26,13 @@ export interface SignaturePlacement {
 
 export interface SignPdfOptions {
   readonly placements: readonly SignaturePlacement[];
+  readonly preserveAspectRatio?: boolean;
 }
+
+export const SIGN_PDF_DISCLOSURE: readonly string[] = [
+  "Sign PDF inserts and flattens a visual signature graphic (drawn, typed, or uploaded PNG/JPEG) onto the PDF page.",
+  "Visual signature placement does NOT apply a cryptographic X.509 / PKCS#7 digital certificate or tamper-evident signature dictionary.",
+];
 
 export interface PdfDrawRect {
   readonly x: number;
@@ -258,8 +264,19 @@ export function visualNormToPdfRect(
   mediaHeight: number,
   rotationAngle: number
 ): PdfDrawRect {
+  if (
+    !Number.isFinite(mediaWidth) ||
+    !Number.isFinite(mediaHeight) ||
+    mediaWidth <= 0 ||
+    mediaHeight <= 0
+  ) {
+    throw new ProcessingError("PDF page has invalid dimensions.");
+  }
   const clamped = clampNormalizedPlacement(placement);
-  const rot = (((rotationAngle % 360) + 360) % 360) as 0 | 90 | 180 | 270;
+  const rawRot = Number.isFinite(rotationAngle)
+    ? ((rotationAngle % 360) + 360) % 360
+    : 0;
+  const rot = ((Math.round(rawRot / 90) * 90) % 360) as 0 | 90 | 180 | 270;
 
   if (rot === 90) {
     const visW = mediaHeight;
@@ -424,11 +441,27 @@ export async function signPdfBytes(
     const rot = page.getRotation().angle;
     const rect = visualNormToPdfRect(placement, mediaW, mediaH, rot);
 
+    let drawWidth = rect.width;
+    let drawHeight = rect.height;
+    if (
+      options.preserveAspectRatio &&
+      embedded.width > 0 &&
+      embedded.height > 0
+    ) {
+      const imgAspect = embedded.width / embedded.height;
+      const boxAspect = rect.width / Math.max(1, rect.height);
+      if (boxAspect > imgAspect) {
+        drawWidth = rect.height * imgAspect;
+      } else {
+        drawHeight = rect.width / imgAspect;
+      }
+    }
+
     page.drawImage(embedded, {
       x: rect.x,
       y: rect.y,
-      width: rect.width,
-      height: rect.height,
+      width: drawWidth,
+      height: drawHeight,
       rotate: degrees(rect.rotateDegrees),
     });
   }

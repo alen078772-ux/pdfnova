@@ -107,6 +107,74 @@ export const EDIT_FONT_CSS: Record<EditFontFamily, string> = {
   mono: "'Courier New', Courier, monospace",
 };
 
+export const EDIT_PDF_DISCLOSURE: readonly string[] = [
+  "Edit PDF adds flattened overlay text, shapes, highlights, whiteouts, freehand strokes, and images onto pages; it does not rewrite existing PDF text runs natively.",
+  "Whiteout boxes are opaque visual covers only and do not remove underlying selectable text; use Redact PDF for irreversible content removal.",
+  "Standard PDF fonts (Helvetica, Times Roman, Courier) support WinAnsi characters; non-WinAnsi Unicode text is rasterized as a transparent overlay in the browser or replaced with '?' in headless mode.",
+];
+
+/**
+ * Return true if text contains characters outside WinAnsi (ASCII + Latin-1) that Standard14 PDF fonts cannot encode.
+ */
+export function hasNonWinAnsiCharacters(text: string): boolean {
+  return /[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/.test(text);
+}
+
+/**
+ * Render Unicode text onto an offscreen browser Canvas2D and return transparent PNG bytes for PDF embedding.
+ */
+function renderUnicodeTextToPngBytes(
+  text: string,
+  fontSizePt: number,
+  colorHex: string,
+  fontFamily: EditFontFamily
+): { pngBytes: Uint8Array; widthPt: number; heightPt: number } | null {
+  if (typeof document === "undefined") {
+    return null;
+  }
+  const scale = 2;
+  const lines = text.split(/\r?\n/);
+  const lineHeightPt = fontSizePt * 1.25;
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  const fontSpec = `${fontSizePt * scale}px ${EDIT_FONT_CSS[fontFamily]}`;
+  ctx.font = fontSpec;
+  const maxLineW = Math.max(
+    12,
+    ...lines.map((l) => Math.ceil(ctx.measureText(l || " ").width / scale))
+  );
+  const widthPt = maxLineW + 4;
+  const heightPt = Math.max(fontSizePt * 1.4, lines.length * lineHeightPt + 4);
+
+  canvas.width = Math.ceil(widthPt * scale);
+  canvas.height = Math.ceil(heightPt * scale);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = fontSpec;
+  ctx.fillStyle = /^#[0-9a-fA-F]{6}$/.test(colorHex.trim())
+    ? colorHex.trim()
+    : "#0f172a";
+  ctx.textBaseline = "top";
+  ctx.textAlign = "left";
+
+  lines.forEach((line, idx) => {
+    ctx.fillText(line, 2 * scale, (2 + idx * lineHeightPt) * scale);
+  });
+
+  const dataUrl = canvas.toDataURL("image/png");
+  canvas.width = 0;
+  canvas.height = 0;
+  const b64 = dataUrl.split(",")[1];
+  if (!b64) return null;
+  const bin = atob(b64);
+  const pngBytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    pngBytes[i] = bin.charCodeAt(i);
+  }
+  return { pngBytes, widthPt, heightPt };
+}
+
 /**
  * Convert a #RRGGBB hex string to a pdf-lib RGB color, falling back safely to dark slate.
  */
@@ -351,6 +419,16 @@ export async function editPdfBytes(
 
     const page = doc.getPage(ann.pageIndex);
     const { width: mediaW, height: mediaH } = page.getSize();
+    if (
+      !Number.isFinite(mediaW) ||
+      !Number.isFinite(mediaH) ||
+      mediaW <= 0 ||
+      mediaH <= 0
+    ) {
+      throw new ProcessingError(
+        `Page ${ann.pageIndex + 1} has invalid dimensions.`
+      );
+    }
     const rot = (((page.getRotation().angle % 360) + 360) % 360) as
       | 0
       | 90
@@ -358,10 +436,49 @@ export async function editPdfBytes(
       | 270;
 
     if (ann.type === "text") {
-      const text = sanitizeWinAnsiText(ann.text).trim();
+      const rawTrimmed = ann.text.trim();
+      if (!rawTrimmed) continue;
+      const fontSize = Number.isFinite(ann.fontSize)
+        ? Math.max(8, Math.min(72, ann.fontSize))
+        : 14;
+
+      if (hasNonWinAnsiCharacters(rawTrimmed)) {
+        const rendered = renderUnicodeTextToPngBytes(
+          rawTrimmed,
+          fontSize,
+          ann.color,
+          ann.fontFamily
+        );
+        if (rendered) {
+          const embeddedTextImg = await doc.embedPng(rendered.pngBytes);
+          const visW = rot === 90 || rot === 270 ? mediaH : mediaW;
+          const visH = rot === 90 || rot === 270 ? mediaW : mediaH;
+          const clampedPt = clampPoint({ xNorm: ann.xNorm, yNorm: ann.yNorm });
+          const rect = visualNormToPdfRect(
+            {
+              xNorm: clampedPt.xNorm,
+              yNorm: clampedPt.yNorm,
+              widthNorm: Math.min(1 - clampedPt.xNorm, rendered.widthPt / visW),
+              heightNorm: Math.min(1 - clampedPt.yNorm, rendered.heightPt / visH),
+            },
+            mediaW,
+            mediaH,
+            rot
+          );
+          page.drawImage(embeddedTextImg, {
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height,
+            rotate: degrees(rect.rotateDegrees),
+          });
+          continue;
+        }
+      }
+
+      const text = sanitizeWinAnsiText(rawTrimmed);
       if (!text) continue;
       const font = await getEmbeddedFont(doc, fontCache, ann.fontFamily);
-      const fontSize = Math.max(8, Math.min(72, ann.fontSize));
       const lineHeight = fontSize * 1.25;
       const lines = text.split(/\r?\n/);
       const color = hexToRgb(ann.color);
@@ -396,6 +513,9 @@ export async function editPdfBytes(
 
     if (ann.type === "highlight") {
       const rect = visualNormToPdfRect(ann, mediaW, mediaH, rot);
+      const safeOpacity = Number.isFinite(ann.opacity)
+        ? Math.max(0.05, Math.min(0.9, ann.opacity))
+        : 0.35;
       page.drawRectangle({
         x: rect.x,
         y: rect.y,
@@ -403,7 +523,7 @@ export async function editPdfBytes(
         height: rect.height,
         rotate: degrees(rect.rotateDegrees),
         color: hexToRgb(ann.color),
-        opacity: Math.max(0.05, Math.min(0.9, ann.opacity)),
+        opacity: safeOpacity,
         borderWidth: 0,
       });
       continue;
@@ -425,8 +545,12 @@ export async function editPdfBytes(
     }
 
     if (ann.type === "shape") {
-      const opacity = Math.max(0.05, Math.min(1, ann.opacity));
-      const strokeWidth = Math.max(0.5, Math.min(16, ann.strokeWidth));
+      const opacity = Number.isFinite(ann.opacity)
+        ? Math.max(0.05, Math.min(1, ann.opacity))
+        : 1;
+      const strokeWidth = Number.isFinite(ann.strokeWidth)
+        ? Math.max(0.5, Math.min(16, ann.strokeWidth))
+        : 2;
       if (ann.shapeKind === "rectangle") {
         const rect = visualNormToPdfRect(ann, mediaW, mediaH, rot);
         page.drawRectangle({
@@ -471,8 +595,12 @@ export async function editPdfBytes(
     if (ann.type === "freehand") {
       if (ann.points.length === 0) continue;
       const color = hexToRgb(ann.color);
-      const thickness = Math.max(0.5, Math.min(16, ann.strokeWidth));
-      const opacity = Math.max(0.05, Math.min(1, ann.opacity));
+      const thickness = Number.isFinite(ann.strokeWidth)
+        ? Math.max(0.5, Math.min(16, ann.strokeWidth))
+        : 2;
+      const opacity = Number.isFinite(ann.opacity)
+        ? Math.max(0.05, Math.min(1, ann.opacity))
+        : 1;
 
       if (ann.points.length === 1) {
         const pt = visualPointToPdfPoint(
@@ -529,13 +657,16 @@ export async function editPdfBytes(
         imageCache.set(ann.imageBytes, embedded);
       }
       const rect = visualNormToPdfRect(ann, mediaW, mediaH, rot);
+      const safeOpacity = Number.isFinite(ann.opacity)
+        ? Math.max(0.05, Math.min(1, ann.opacity))
+        : 1;
       page.drawImage(embedded, {
         x: rect.x,
         y: rect.y,
         width: rect.width,
         height: rect.height,
         rotate: degrees(rect.rotateDegrees),
-        opacity: Math.max(0.05, Math.min(1, ann.opacity)),
+        opacity: safeOpacity,
       });
     }
   }

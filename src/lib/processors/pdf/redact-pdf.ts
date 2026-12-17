@@ -1,4 +1,4 @@
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFName } from "pdf-lib";
 import { ProcessingError } from "@/lib/processors/shared/errors";
 import {
   buildOutputFilename,
@@ -50,6 +50,12 @@ export const REDACTION_RENDER_SCALE = 2.0; // ~144 DPI for 72pt PDF pages
 export const MAX_REDACTION_CANVAS_PIXELS = 25_000_000;
 const MIN_SAFE_RENDER_SCALE = 0.5;
 const MAX_LABEL_LENGTH = 32;
+
+export const REDACT_PDF_DISCLOSURE: readonly string[] = [
+  "Redacted pages are rasterized locally into pixels with redaction regions burned in, then rebuilt into a fresh PDF page with zero original text, vector streams, annotations, or form fields.",
+  "Because affected pages are flattened to high-resolution images, text on redacted pages is no longer selectable or searchable.",
+  "Unaffected pages are preserved as-is; document-level Info metadata is cleared by default when clearMetadata is enabled.",
+];
 
 /**
  * Sanitize optional redaction box label text.
@@ -312,6 +318,7 @@ export async function redactPdfBytes(
     outDoc.setKeywords([]);
     outDoc.setCreator("KagojKit");
     outDoc.setProducer("KagojKit");
+    outDoc.catalog.delete(PDFName.of("Metadata"));
   }
 
   const renderScale = options.renderScale ?? REDACTION_RENDER_SCALE;

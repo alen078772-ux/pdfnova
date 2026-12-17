@@ -1,4 +1,5 @@
 import {
+  PDFArray,
   PDFDocument,
   PDFHexString,
   PDFName,
@@ -16,6 +17,15 @@ async function loadPdfForMetadata(
   bytes: Uint8Array,
   filename: string
 ): Promise<PDFDocument> {
+  if (bytes.byteLength === 0) {
+    throw new ProcessingError(`"${filename}" is empty (0 bytes).`);
+  }
+  const header = new TextDecoder("latin1").decode(bytes.subarray(0, 1024));
+  if (!header.includes("%PDF-")) {
+    throw new ProcessingError(
+      `"${filename}" does not appear to be a valid PDF document.`
+    );
+  }
   try {
     return await PDFDocument.load(bytes, { updateMetadata: false });
   } catch (error) {
@@ -29,6 +39,26 @@ async function loadPdfForMetadata(
       `"${filename}" could not be parsed as a valid PDF document.`
     );
   }
+}
+
+function safeReadString(getter: () => string | undefined): string {
+  try {
+    return (getter() ?? "").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
+  } catch {
+    return "";
+  }
+}
+
+function safeReadDate(getter: () => Date | undefined): string {
+  try {
+    return formatMetadataDate(getter());
+  } catch {
+    return "";
+  }
+}
+
+function sanitizeMetadataText(value: string): string {
+  return value.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "").trim();
 }
 
 export interface PdfMetadataFields {
@@ -47,6 +77,29 @@ export interface InspectedPdfMetadata {
   readonly filename: string;
   readonly pageCount: number;
   readonly metadata: PdfMetadataFields;
+}
+
+export interface InspectedPdfPageSummary {
+  readonly pageNumber: number;
+  readonly widthPt: number;
+  readonly heightPt: number;
+  readonly rotation: number;
+  readonly annotationCount: number;
+}
+
+export interface PdfDocumentInspectionReport {
+  readonly filename: string;
+  readonly fileSizeBytes: number;
+  readonly pageCount: number;
+  readonly isEncrypted: boolean;
+  readonly hasAcroForm: boolean;
+  readonly formFieldCount: number;
+  readonly totalAnnotationCount: number;
+  readonly hasRotatedPages: boolean;
+  readonly hasMixedDimensions: boolean;
+  readonly metadata: PdfMetadataFields;
+  readonly pages: readonly InspectedPdfPageSummary[];
+  readonly warnings: readonly string[];
 }
 
 export const EMPTY_PDF_METADATA: PdfMetadataFields = {
@@ -177,17 +230,151 @@ export async function inspectPdfMetadataBytes(
     filename,
     pageCount,
     metadata: {
-      title: doc.getTitle() ?? "",
-      author: doc.getAuthor() ?? "",
-      subject: doc.getSubject() ?? "",
-      keywords: doc.getKeywords() ?? "",
-      creator: doc.getCreator() ?? "",
-      producer: doc.getProducer() ?? "",
-      creationDate: formatMetadataDate(doc.getCreationDate()),
-      modificationDate: formatMetadataDate(doc.getModificationDate()),
+      title: safeReadString(() => doc.getTitle()),
+      author: safeReadString(() => doc.getAuthor()),
+      subject: safeReadString(() => doc.getSubject()),
+      keywords: safeReadString(() => doc.getKeywords()),
+      creator: safeReadString(() => doc.getCreator()),
+      producer: safeReadString(() => doc.getProducer()),
+      creationDate: safeReadDate(() => doc.getCreationDate()),
+      modificationDate: safeReadDate(() => doc.getModificationDate()),
       language: readCatalogLanguage(doc),
     },
   };
+}
+
+/**
+ * Perform a non-destructive client-side inspection of PDF structure, page dimensions,
+ * rotation, encryption state, AcroForm fields, annotations, and metadata.
+ */
+export async function inspectPdfDocumentBytes(
+  bytes: Uint8Array,
+  filename: string
+): Promise<PdfDocumentInspectionReport> {
+  if (bytes.byteLength === 0) {
+    throw new ProcessingError(`"${filename}" is empty (0 bytes).`);
+  }
+  const header = new TextDecoder("latin1").decode(bytes.subarray(0, 1024));
+  if (!header.includes("%PDF-")) {
+    throw new ProcessingError(
+      `"${filename}" does not appear to be a valid PDF document.`
+    );
+  }
+
+  const warnings: string[] = [];
+  let isEncrypted = false;
+  let doc: PDFDocument;
+
+  try {
+    doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (!message.toLowerCase().includes("encrypt")) {
+      throw new ProcessingError(
+        `"${filename}" could not be parsed as a valid PDF document.`
+      );
+    }
+    isEncrypted = true;
+    warnings.push(
+      "Document is encrypted/password-protected; structural inspection is limited."
+    );
+    try {
+      doc = await PDFDocument.load(bytes, {
+        ignoreEncryption: true,
+        updateMetadata: false,
+      });
+    } catch {
+      return {
+        filename,
+        fileSizeBytes: bytes.byteLength,
+        pageCount: 0,
+        isEncrypted: true,
+        hasAcroForm: false,
+        formFieldCount: 0,
+        totalAnnotationCount: 0,
+        hasRotatedPages: false,
+        hasMixedDimensions: false,
+        metadata: EMPTY_PDF_METADATA,
+        pages: [],
+        warnings,
+      };
+    }
+  }
+
+  const pageCount = doc.getPageCount();
+  const pages: InspectedPdfPageSummary[] = [];
+  let totalAnnotationCount = 0;
+
+  for (let i = 0; i < pageCount; i += 1) {
+    const page = doc.getPage(i);
+    const { width, height } = page.getSize();
+    const rotation = ((page.getRotation().angle % 360) + 360) % 360;
+    const annots = page.node.lookupMaybe(PDFName.of("Annots"), PDFArray);
+    const annotationCount = annots ? annots.size() : 0;
+    totalAnnotationCount += annotationCount;
+    pages.push({
+      pageNumber: i + 1,
+      widthPt: Number(width.toFixed(2)),
+      heightPt: Number(height.toFixed(2)),
+      rotation,
+      annotationCount,
+    });
+  }
+
+  const hasRotatedPages = pages.some((p) => p.rotation !== 0);
+  const hasMixedDimensions =
+    pages.length > 1 &&
+    pages.some(
+      (p) =>
+        Math.abs(p.widthPt - pages[0].widthPt) > 1 ||
+        Math.abs(p.heightPt - pages[0].heightPt) > 1
+    );
+
+  let hasAcroForm = false;
+  let formFieldCount = 0;
+  try {
+    hasAcroForm = doc.catalog.has(PDFName.of("AcroForm"));
+    if (hasAcroForm && !isEncrypted) {
+      formFieldCount = doc.getForm().getFields().length;
+    }
+  } catch {
+    warnings.push("AcroForm dictionary is present but could not be enumerated.");
+  }
+
+  return {
+    filename,
+    fileSizeBytes: bytes.byteLength,
+    pageCount,
+    isEncrypted,
+    hasAcroForm,
+    formFieldCount,
+    totalAnnotationCount,
+    hasRotatedPages,
+    hasMixedDimensions,
+    metadata: {
+      title: safeReadString(() => doc.getTitle()),
+      author: safeReadString(() => doc.getAuthor()),
+      subject: safeReadString(() => doc.getSubject()),
+      keywords: safeReadString(() => doc.getKeywords()),
+      creator: safeReadString(() => doc.getCreator()),
+      producer: safeReadString(() => doc.getProducer()),
+      creationDate: safeReadDate(() => doc.getCreationDate()),
+      modificationDate: safeReadDate(() => doc.getModificationDate()),
+      language: readCatalogLanguage(doc),
+    },
+    pages,
+    warnings,
+  };
+}
+
+/**
+ * Inspect a browser File locally without modifying the source PDF.
+ */
+export async function inspectPdfDocumentFile(
+  file: File
+): Promise<PdfDocumentInspectionReport> {
+  const bytes = await readFileAsBytes(file);
+  return inspectPdfDocumentBytes(bytes, file.name);
 }
 
 /**
@@ -217,37 +404,37 @@ export async function updatePdfMetadataBytes(
   const infoDict = getInfoDict(doc);
 
   if (updates.title !== undefined) {
-    const val = updates.title.trim();
+    const val = sanitizeMetadataText(updates.title);
     if (val) doc.setTitle(val, { showInWindowTitleBar: true });
     else infoDict.delete(PDFName.of("Title"));
   }
 
   if (updates.author !== undefined) {
-    const val = updates.author.trim();
+    const val = sanitizeMetadataText(updates.author);
     if (val) doc.setAuthor(val);
     else infoDict.delete(PDFName.of("Author"));
   }
 
   if (updates.subject !== undefined) {
-    const val = updates.subject.trim();
+    const val = sanitizeMetadataText(updates.subject);
     if (val) doc.setSubject(val);
     else infoDict.delete(PDFName.of("Subject"));
   }
 
   if (updates.keywords !== undefined) {
-    const list = parseKeywordsList(updates.keywords);
+    const list = parseKeywordsList(sanitizeMetadataText(updates.keywords));
     if (list.length > 0) doc.setKeywords(list);
     else infoDict.delete(PDFName.of("Keywords"));
   }
 
   if (updates.creator !== undefined) {
-    const val = updates.creator.trim();
+    const val = sanitizeMetadataText(updates.creator);
     if (val) doc.setCreator(val);
     else infoDict.delete(PDFName.of("Creator"));
   }
 
   if (updates.producer !== undefined) {
-    const val = updates.producer.trim();
+    const val = sanitizeMetadataText(updates.producer);
     if (val) doc.setProducer(val);
     else infoDict.delete(PDFName.of("Producer"));
   }
