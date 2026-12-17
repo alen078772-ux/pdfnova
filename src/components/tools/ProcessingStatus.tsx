@@ -27,8 +27,8 @@ export function ProcessingStatus({
 
   return (
     <div
-      role="status"
-      aria-live="polite"
+      role={state === "error" ? "alert" : "status"}
+      aria-live={state === "error" ? "assertive" : "polite"}
       className={cn(
         "flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm",
         state === "idle" &&
