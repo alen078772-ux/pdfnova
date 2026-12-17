@@ -63,6 +63,14 @@ export function createClientFileId(file: File, index: number): string {
  * Preserves existing ordering for multi-file tools, enforces single-file restrictions,
  * rejects empty/oversized/unsupported files, and detects duplicates.
  */
+function safeDisplayFilename(name: string): string {
+  const cleaned = name.replace(/[\x00-\x1f\x7f]/g, "").trim();
+  if (cleaned.length <= 80) {
+    return cleaned || "file";
+  }
+  return `${cleaned.slice(0, 77)}...`;
+}
+
 export function validateIncomingFiles(
   incoming: readonly File[],
   existingFiles: readonly SelectedFileItem[],
@@ -91,32 +99,33 @@ export function validateIncomingFiles(
 
   for (let i = 0; i < incoming.length; i += 1) {
     const file = incoming[i];
+    const displayName = safeDisplayFilename(file.name);
 
     if (!isAcceptedUploadFile(file, config)) {
       rejectedCount += 1;
       errors.push(
-        `"${file.name}" is not a supported file type (${config.acceptExtensions.join(", ")}).`
+        `"${displayName}" is not a supported file type (${config.acceptExtensions.join(", ")}).`
       );
       continue;
     }
 
-    if (file.size === 0) {
+    if (!Number.isFinite(file.size) || file.size <= 0) {
       rejectedCount += 1;
-      errors.push(`"${file.name}" is empty (0 bytes) and cannot be processed.`);
+      errors.push(`"${displayName}" is empty (0 bytes) and cannot be processed.`);
       continue;
     }
 
     if (file.size > config.maxFileSizeBytes) {
       rejectedCount += 1;
       errors.push(
-        `"${file.name}" exceeds the ${formatUploadBytes(config.maxFileSizeBytes)} size limit.`
+        `"${displayName}" exceeds the ${formatUploadBytes(config.maxFileSizeBytes)} size limit.`
       );
       continue;
     }
 
     if (config.multiple && isDuplicateUploadFile(file, seenPool)) {
       duplicateCount += 1;
-      errors.push(`Skipped duplicate file "${file.name}".`);
+      errors.push(`Skipped duplicate file "${displayName}".`);
       continue;
     }
 

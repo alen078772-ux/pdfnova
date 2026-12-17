@@ -1,4 +1,8 @@
 import { ProcessingError } from "@/lib/processors/shared/errors";
+import {
+  assertSafeImageDimensions,
+  MAX_SAFE_IMAGE_DIMENSION,
+} from "@/lib/processors/shared/files";
 
 export interface DecodedImage {
   readonly width: number;
@@ -8,19 +12,36 @@ export interface DecodedImage {
 }
 
 /**
- * Decode a browser File into a CanvasImageSource with an explicit cleanup callback.
+ * Decode a browser File into a CanvasImageSource with dimension-bomb protection and an explicit cleanup callback.
  */
-export async function decodeImageFile(file: File): Promise<DecodedImage> {
+export async function decodeImageFile(
+  file: File,
+  maxDimension = MAX_SAFE_IMAGE_DIMENSION
+): Promise<DecodedImage> {
   if (typeof createImageBitmap === "function") {
     try {
       const bitmap = await createImageBitmap(file);
+      try {
+        assertSafeImageDimensions(
+          bitmap.width,
+          bitmap.height,
+          file.name,
+          maxDimension
+        );
+      } catch (err) {
+        bitmap.close();
+        throw err;
+      }
       return {
         width: bitmap.width,
         height: bitmap.height,
         source: bitmap,
         release: () => bitmap.close(),
       };
-    } catch {
+    } catch (err) {
+      if (err instanceof ProcessingError) {
+        throw err;
+      }
       // Fall through to HTMLImageElement decoding
     }
   }
@@ -30,6 +51,18 @@ export async function decodeImageFile(file: File): Promise<DecodedImage> {
     const img = new Image();
 
     img.onload = () => {
+      try {
+        assertSafeImageDimensions(
+          img.naturalWidth,
+          img.naturalHeight,
+          file.name,
+          maxDimension
+        );
+      } catch (err) {
+        URL.revokeObjectURL(objectUrl);
+        reject(err);
+        return;
+      }
       resolve({
         width: img.naturalWidth,
         height: img.naturalHeight,

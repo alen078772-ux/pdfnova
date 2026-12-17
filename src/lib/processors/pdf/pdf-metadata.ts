@@ -394,7 +394,7 @@ export async function inspectPdfMetadataFile(
 export async function updatePdfMetadataBytes(
   bytes: Uint8Array,
   filename: string,
-  updates: Partial<PdfMetadataFields>
+  updates: Partial<PdfMetadataFields> & { readonly clearXmpMetadata?: boolean }
 ): Promise<ProcessingResult> {
   const doc = await loadPdfForMetadata(bytes, filename);
   if (doc.getPageCount() === 0) {
@@ -460,6 +460,16 @@ export async function updatePdfMetadataBytes(
     }
   }
 
+  const isClearingAllBasicInfo =
+    updates.title === "" &&
+    updates.author === "" &&
+    updates.subject === "" &&
+    updates.keywords === "";
+
+  if (updates.clearXmpMetadata || isClearingAllBasicInfo) {
+    doc.catalog.delete(PDFName.of("Metadata"));
+  }
+
   const outBytes = await doc.save();
   if (outBytes.byteLength === 0) {
     throw new ProcessingError("Generated PDF output was empty.");
@@ -476,7 +486,7 @@ export async function updatePdfMetadataBytes(
  */
 export async function updatePdfMetadataFile(
   file: File,
-  updates: Partial<PdfMetadataFields>
+  updates: Partial<PdfMetadataFields> & { readonly clearXmpMetadata?: boolean }
 ): Promise<ProcessingResult> {
   const bytes = await readFileAsBytes(file);
   return updatePdfMetadataBytes(bytes, file.name, updates);

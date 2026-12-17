@@ -9,14 +9,22 @@ export class ProcessingError extends Error {
 }
 
 /**
- * Extract a safe, readable error message from an unknown thrown value.
+ * Extract a safe, readable error message from an unknown thrown value without leaking
+ * raw parser dumps, control characters, or sensitive document fragments.
  */
 export function getErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ProcessingError) {
-    return error.message;
+    return error.message.replace(/[\x00-\x1f\x7f]/g, " ").trim() || fallback;
   }
   if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
+    const clean = error.message
+      .replace(/[\x00-\x1f\x7f]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (clean.length > 240) {
+      return fallback;
+    }
+    return clean;
   }
   return fallback;
 }

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { Download } from "lucide-react";
 import type { ProcessingResult } from "@/types/file-tool";
+import { sanitizeDownloadFilename } from "@/lib/processors/shared/files";
 import { cn } from "@/lib/utils";
 
 export interface DownloadButtonProps {
@@ -47,7 +48,7 @@ export function DownloadButton({
 
     const anchor = document.createElement("a");
     anchor.href = objectUrl;
-    anchor.download = result.filename;
+    anchor.download = sanitizeDownloadFilename(result.filename);
     anchor.rel = "noopener";
     document.body.appendChild(anchor);
     anchor.click();

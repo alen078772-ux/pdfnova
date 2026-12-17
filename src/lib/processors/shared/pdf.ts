@@ -1,17 +1,32 @@
 import { PDFDocument } from "pdf-lib";
 import { ProcessingError } from "@/lib/processors/shared/errors";
-import { createBlob } from "@/lib/processors/shared/files";
+import { createBlob, validateMagicSignature } from "@/lib/processors/shared/files";
 
 /**
- * Load a PDFDocument from raw bytes, surfacing clear errors for corrupt or encrypted files.
+ * Load a PDFDocument from raw bytes, surfacing clear errors for empty, non-PDF, corrupt, or encrypted files.
  */
 export async function loadPdfDocument(
   bytes: Uint8Array,
   filename = "PDF"
 ): Promise<PDFDocument> {
+  if (bytes.byteLength === 0) {
+    throw new ProcessingError(`"${filename}" is empty (0 bytes).`);
+  }
+  if (!validateMagicSignature(bytes, "pdf")) {
+    throw new ProcessingError(
+      `"${filename}" does not appear to be a valid PDF document (missing %PDF- header).`
+    );
+  }
   try {
-    return await PDFDocument.load(bytes);
+    const doc = await PDFDocument.load(bytes);
+    if (doc.getPageCount() === 0) {
+      throw new ProcessingError(`"${filename}" contains no pages.`);
+    }
+    return doc;
   } catch (error) {
+    if (error instanceof ProcessingError) {
+      throw error;
+    }
     const message = error instanceof Error ? error.message : "";
     if (message.toLowerCase().includes("encrypt")) {
       throw new ProcessingError(
