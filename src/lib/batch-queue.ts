@@ -72,15 +72,17 @@ export function ensureUniqueFilename(
   desiredFilename: string,
   usedNamesLower: Set<string>
 ): string {
-  const trimmed = desiredFilename.trim() || "output.bin";
+  const raw = desiredFilename.trim() || "output.bin";
+  const lastDot = raw.lastIndexOf(".");
+  const rawBase = lastDot > 0 ? raw.slice(0, lastDot) : raw;
+  const ext = lastDot > 0 ? raw.slice(lastDot).slice(0, 16) : "";
+  const base = (rawBase.slice(0, 180).trim() || "output");
+  const trimmed = `${base}${ext}`;
+
   if (!usedNamesLower.has(trimmed.toLowerCase())) {
     usedNamesLower.add(trimmed.toLowerCase());
     return trimmed;
   }
-
-  const lastDot = trimmed.lastIndexOf(".");
-  const base = lastDot > 0 ? trimmed.slice(0, lastDot) : trimmed;
-  const ext = lastDot > 0 ? trimmed.slice(lastDot) : "";
 
   let suffix = 2;
   while (suffix < 10000) {

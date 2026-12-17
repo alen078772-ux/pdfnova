@@ -14,15 +14,20 @@ export function formatFileSize(bytes: number): string {
   return `${(kb / 1024).toFixed(2)} MB`;
 }
 
+const MAX_SAFE_BASE_LENGTH = 120;
+
 /**
- * Strip extension and unsafe characters from a filename to produce a clean base name.
+ * Strip extension and unsafe characters from a filename to produce a clean base name,
+ * clamping length so output suffixes never exceed OS path component limits.
  */
 export function sanitizeBaseName(filename: string, fallback = "document"): string {
   const withoutExt = filename.replace(/\.[^.]+$/, "");
   const cleaned = withoutExt
     .trim()
     .replace(/[^a-zA-Z0-9._-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/^-+|-+$/g, "")
+    .slice(0, MAX_SAFE_BASE_LENGTH)
+    .replace(/-+$/g, "");
   return cleaned.length > 0 ? cleaned : fallback;
 }
 
