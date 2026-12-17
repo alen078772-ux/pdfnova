@@ -157,11 +157,13 @@ export function FileUploadZone({
           ref={inputRef}
           id={inputId}
           type="file"
+          tabIndex={-1}
           accept={acceptAttr}
           multiple={config.multiple}
           disabled={isBusy}
           onChange={handleInputChange}
           className="sr-only"
+          aria-label={config.uploadInstruction}
           aria-describedby={`${inputId}-guidance`}
         />
 

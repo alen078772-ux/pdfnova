@@ -1,4 +1,4 @@
-const CACHE_NAME = "kagojkit-shell-v1";
+const CACHE_NAME = "kagojkit-shell-v2";
 const SHELL_ASSETS = [
   "/",
   "/offline",
@@ -81,6 +81,7 @@ self.addEventListener("fetch", (event) => {
   // Static app shell assets only (never cache user-generated blobs or documents)
   const isStaticShellAsset =
     url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/tesseract/") ||
     url.pathname === "/icon.svg" ||
     url.pathname === "/icon-192.png" ||
     url.pathname === "/icon-512.png" ||

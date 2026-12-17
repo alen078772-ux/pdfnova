@@ -166,7 +166,7 @@ describe("PWA Manifest & Service Worker safety", () => {
       path.resolve(process.cwd(), "public/sw.js"),
       "utf8"
     );
-    expect(swContent).toContain('const CACHE_NAME = "kagojkit-shell-v1"');
+    expect(swContent).toContain('const CACHE_NAME = "kagojkit-shell-v2"');
     expect(swContent).toContain('request.method !== "GET"');
     expect(swContent).toContain("url.origin !== self.location.origin");
     expect(swContent).toContain('url.pathname.startsWith("/_next/static/")');
