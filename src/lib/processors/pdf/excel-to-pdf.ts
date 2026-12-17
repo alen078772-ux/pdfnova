@@ -28,7 +28,7 @@ export const MAX_COLS_PER_SHEET = 150;
 const MM_TO_PT = 72 / 25.4;
 
 export const UNSUPPORTED_EXCEL_DISCLOSURE: readonly string[] = [
-  "Supports .xlsx (OpenXML) and legacy .xls (BIFF) workbooks locally; password-protected or encrypted workbooks cannot be opened.",
+  "Supports .xlsx (OpenXML) workbooks locally; legacy binary .xls and password-protected or encrypted workbooks cannot be opened.",
   "VBA macros, external workbook links, pivot caches, charts, and live formula recalculation are never executed (safe cached values or literal formula text are displayed).",
   "Browser Canvas2D renders Bengali, Hindi, and English Unicode via locally available system fonts; exact Microsoft Excel print-layout parity is not guaranteed.",
 ];
@@ -341,145 +341,8 @@ function parseStylesXml(xml: string): ExcelCellStyle[] {
   return styles.length > 0 ? styles : [DEFAULT_CELL_STYLE];
 }
 
-async function parseLegacyXlsWithSheetJs(
-  bytes: Uint8Array,
-  filename: string
-): Promise<ParsedExcelWorkbook> {
-  const XLSX = await import("xlsx");
-  let wb: ReturnType<typeof XLSX.read>;
-  try {
-    wb = XLSX.read(bytes, { type: "array", cellDates: false });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (/encrypt|password/i.test(msg)) {
-      throw new ProcessingError(
-        `"${filename}" is password-protected or encrypted and cannot be opened in the browser.`
-      );
-    }
-    throw new ProcessingError(
-      `"${filename}" could not be parsed as a valid .xls workbook (${msg}).`
-    );
-  }
-
-  if (!wb.SheetNames || wb.SheetNames.length === 0) {
-    throw new ProcessingError(`"${filename}" contains 0 worksheets.`);
-  }
-  if (wb.SheetNames.length > MAX_WORKSHEET_COUNT) {
-    throw new ProcessingError(
-      `"${filename}" contains ${wb.SheetNames.length} worksheets, exceeding the ${MAX_WORKSHEET_COUNT}-sheet safety limit.`
-    );
-  }
-
-  const warnings: string[] = [
-    `Parsed legacy .xls workbook "${filename}" via browser SheetJS; advanced cell fills/fonts from BIFF5/BIFF8 may be simplified.`,
-  ];
-
-  const worksheets: ParsedExcelWorksheet[] = wb.SheetNames.map(
-    (sheetName, sIdx) => {
-      const ws = wb.Sheets[sheetName];
-      const sheetMeta = wb.Workbook?.Sheets?.[sIdx];
-      const hidden = Boolean(sheetMeta?.Hidden && sheetMeta.Hidden > 0);
-      const ref = ws?.["!ref"];
-      const range = ref ? XLSX.utils.decode_range(ref) : null;
-      const rowCount = range ? Math.min(MAX_ROWS_PER_SHEET, range.e.r + 1) : 1;
-      const colCount = range ? Math.min(MAX_COLS_PER_SHEET, range.e.c + 1) : 1;
-
-      if (range && range.e.r + 1 > MAX_ROWS_PER_SHEET) {
-        throw new ProcessingError(
-          `Worksheet "${sheetName}" exceeds the ${MAX_ROWS_PER_SHEET}-row safety limit.`
-        );
-      }
-      if (range && range.e.c + 1 > MAX_COLS_PER_SHEET) {
-        throw new ProcessingError(
-          `Worksheet "${sheetName}" exceeds the ${MAX_COLS_PER_SHEET}-column safety limit.`
-        );
-      }
-
-      const cells = new Map<string, ExcelCellData>();
-      if (ws && range) {
-        for (let r = range.s.r; r <= range.e.r; r += 1) {
-          for (let c = range.s.c; c <= range.e.c; c += 1) {
-            const addr = XLSX.utils.encode_cell({ r, c });
-            const cellObj = ws[addr];
-            if (!cellObj) continue;
-            const displayText =
-              cellObj.w !== undefined
-                ? String(cellObj.w)
-                : cellObj.v !== undefined
-                  ? String(cellObj.v)
-                  : cellObj.f
-                    ? `=${cellObj.f}`
-                    : "";
-            if (displayText.length > 0) {
-              cells.set(`${r}:${c}`, {
-                row: r,
-                col: c,
-                displayText,
-                style: DEFAULT_CELL_STYLE,
-                hadFormula: Boolean(cellObj.f),
-              });
-            }
-          }
-        }
-      }
-
-      const hiddenCols = new Set<number>();
-      const colWidthsPt = Array.from({ length: colCount }, (_, c) => {
-        const colMeta = ws?.["!cols"]?.[c];
-        if (colMeta?.hidden) hiddenCols.add(c);
-        if (colMeta?.wch && colMeta.wch > 0) {
-          return Math.max(36, Math.min(260, colMeta.wch * 6.2));
-        }
-        let maxChars = 6;
-        for (let r = 0; r < Math.min(rowCount, 100); r += 1) {
-          const cell = cells.get(`${r}:${c}`);
-          if (cell) {
-            maxChars = Math.max(maxChars, Math.min(36, cell.displayText.length));
-          }
-        }
-        return Math.max(46, Math.min(200, maxChars * 6.5 + 12));
-      });
-
-      const hiddenRows = new Set<number>();
-      const rowHeightsPt = Array.from({ length: rowCount }, (_, r) => {
-        const rowMeta = ws?.["!rows"]?.[r];
-        if (rowMeta?.hidden) hiddenRows.add(r);
-        return rowMeta?.hpt && rowMeta.hpt > 0
-          ? Math.max(16, Math.min(120, rowMeta.hpt))
-          : 20;
-      });
-
-      const mergedRanges: ExcelMergedRange[] = (ws?.["!merges"] ?? []).map(
-        (m) => ({
-          startRow: m.s.r,
-          endRow: m.e.r,
-          startCol: m.s.c,
-          endCol: m.e.c,
-        })
-      );
-
-      return {
-        id: `xls-${sIdx + 1}-${sIdx}`,
-        name: sheetName,
-        hidden,
-        rowCount,
-        colCount,
-        colWidthsPt,
-        rowHeightsPt,
-        hiddenCols,
-        hiddenRows,
-        mergedRanges,
-        cells,
-        isEmpty: cells.size === 0,
-      };
-    }
-  );
-
-  return { filename, worksheets, warnings };
-}
-
 /**
- * Validate and parse an .xlsx or legacy .xls file (rejecting encrypted, malformed, or ZIP-bomb files).
+ * Validate and parse an .xlsx workbook (rejecting legacy .xls, encrypted, malformed, or ZIP-bomb files).
  */
 export async function validateAndParseExcelBytes(
   bytes: Uint8Array,
@@ -504,7 +367,9 @@ export async function validateAndParseExcelBytes(
 
   if (isOle2) {
     if (filename.toLowerCase().endsWith(".xls")) {
-      return parseLegacyXlsWithSheetJs(bytes, filename);
+      throw new ProcessingError(
+        `"${filename}" uses legacy binary .xls format, which is not supported in the browser. Please save the workbook as .xlsx in Excel or LibreOffice and upload the .xlsx file.`
+      );
     }
     throw new ProcessingError(
       `"${filename}" appears to be password-protected or encrypted and cannot be opened in the browser.`

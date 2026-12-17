@@ -1,7 +1,7 @@
 import JSZip from "jszip";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import * as XLSX from "xlsx";
+import { buildXlsxZipBytes } from "@/lib/processors/pdf/pdf-to-excel";
 import {
   DEFAULT_EXCEL_TO_PDF_OPTIONS,
   MAX_XLSX_ENTRY_COUNT,
@@ -212,25 +212,23 @@ describe("Excel to PDF (XLSX) processor", () => {
     expect(tiled.pages.length).toBeGreaterThan(2);
   });
 
-  it("parses legacy binary .xls workbooks via SheetJS, paginates long tables with repeating headers, and supports cancellation", async () => {
-    const wb = XLSX.utils.book_new();
-    const longRows: Array<Array<string | number>> = [["ID", "Name", "Amount"]];
+  it("paginates long .xlsx tables with repeating headers and supports cancellation", async () => {
+    const longRows: Array<Array<string>> = [["ID", "Name", "Amount"]];
     for (let i = 1; i <= 65; i += 1) {
-      longRows.push([`00${i}`, `Item ${i}`, i * 10]);
+      longRows.push([`00${i}`, `Item ${i}`, String(i * 10)]);
     }
-    const ws = XLSX.utils.aoa_to_sheet(longRows);
-    XLSX.utils.book_append_sheet(wb, ws, "LongXlsSheet");
-    const xlsArr = XLSX.write(wb, { bookType: "xls", type: "array" }) as ArrayBuffer | Uint8Array;
-    const xlsBytes = xlsArr instanceof Uint8Array ? xlsArr : new Uint8Array(xlsArr);
+    const xlsxBytes = await buildXlsxZipBytes([
+      { name: "LongXlsxSheet", rows: longRows, isTableSheet: true },
+    ]);
 
-    const parsed = await validateAndParseExcelBytes(xlsBytes, "legacy.xls");
+    const parsed = await validateAndParseExcelBytes(xlsxBytes, "long.xlsx");
     expect(parsed.worksheets).toHaveLength(1);
-    expect(parsed.worksheets[0].name).toBe("LongXlsSheet");
+    expect(parsed.worksheets[0].name).toBe("LongXlsxSheet");
     expect(parsed.worksheets[0].rowCount).toBe(66);
 
     const res = await convertExcelBytesToPdf(
-      xlsBytes,
-      "legacy.xls",
+      xlsxBytes,
+      "long.xlsx",
       {
         ...DEFAULT_EXCEL_TO_PDF_OPTIONS,
         pageSize: "a4",
@@ -249,8 +247,8 @@ describe("Excel to PDF (XLSX) processor", () => {
     controller.abort();
     await expect(
       convertExcelBytesToPdf(
-        xlsBytes,
-        "legacy.xls",
+        xlsxBytes,
+        "long.xlsx",
         { ...DEFAULT_EXCEL_TO_PDF_OPTIONS, signal: controller.signal },
         createDeterministicSpreadsheetBackend()
       )
@@ -285,6 +283,10 @@ describe("Excel to PDF (XLSX) processor", () => {
         "bomb.xlsx"
       )
     ).rejects.toThrow(ProcessingError);
+
+    await expect(
+      validateAndParseExcelBytes(ole2Header, "legacy.xls")
+    ).rejects.toThrow(/legacy binary \.xls format/i);
   });
 });
 

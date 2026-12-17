@@ -87,6 +87,9 @@ describe("PDF to PowerPoint (PPTX) converter", () => {
     expect(zip.file("ppt/presentation.xml")).toBeTruthy();
     expect(zip.file("ppt/slides/slide1.xml")).toBeTruthy();
     expect(zip.file("ppt/slides/slide2.xml")).toBeTruthy();
+    expect(zip.file("ppt/slides/_rels/slide1.xml.rels")).toBeTruthy();
+    expect(zip.file("ppt/media/image1.png")).toBeTruthy();
+    expect(zip.file("ppt/media/image2.png")).toBeTruthy();
   });
 
   it("handles mixed portrait and landscape dimensions with a clear notice", async () => {
@@ -156,6 +159,41 @@ describe("PDF to PowerPoint (PPTX) converter", () => {
         { signal: controller.signal }
       )
     ).rejects.toThrow("cancelled");
+  });
+
+  it("rejects non-PNG rendered image streams and invalid zero dimensions", async () => {
+    const pdfBytes = await createPdfBytes([[595, 842]]);
+    const nonPngBackend: PdfToPowerPointBackend = {
+      async renderPdfToSlideImages() {
+        return [
+          {
+            pageNumber: 1,
+            widthPt: 595,
+            heightPt: 842,
+            pngBase64DataUrl: "data:image/jxl;base64,AAAA",
+          },
+        ];
+      },
+    };
+    await expect(
+      convertPdfBytesToPowerPoint(pdfBytes, "bad-img.pdf", {}, nonPngBackend)
+    ).rejects.toThrow(/valid PNG data URL/i);
+
+    const zeroDimBackend: PdfToPowerPointBackend = {
+      async renderPdfToSlideImages() {
+        return [
+          {
+            pageNumber: 1,
+            widthPt: 0,
+            heightPt: 842,
+            pngBase64DataUrl: ONE_BY_ONE_PNG_DATA_URL,
+          },
+        ];
+      },
+    };
+    await expect(
+      convertPdfBytesToPowerPoint(pdfBytes, "zero-dim.pdf", {}, zeroDimBackend)
+    ).rejects.toThrow(/Invalid slide image dimensions/i);
   });
 });
 

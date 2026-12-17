@@ -1,6 +1,6 @@
+import JSZip from "jszip";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
-import * as XLSX from "xlsx";
 import {
   XLSX_MIME_TYPE,
   buildSheetJsResultFromExtraction,
@@ -63,20 +63,18 @@ describe("PDF to Excel (SheetJS) converter", () => {
     expect(result.xlsxResult?.blob.type).toBe(XLSX_MIME_TYPE);
 
     const bytes = new Uint8Array(await result.xlsxResult!.blob.arrayBuffer());
-    const wb = XLSX.read(bytes, { type: "array" });
+    const zip = await JSZip.loadAsync(bytes);
+    const workbookXml = await zip.file("xl/workbook.xml")?.async("string");
+    const sheet1Xml = await zip.file("xl/worksheets/sheet1.xml")?.async("string");
 
-    expect(wb.SheetNames).toContain("P1-2 Table 1");
-    expect(wb.SheetNames).toContain("Other Text");
-    expect(wb.SheetNames).toContain("Summary");
-
-    const tableSheet = wb.Sheets["P1-2 Table 1"];
-    expect(tableSheet["A2"].v).toBe("00123");
-    expect(tableSheet["A2"].t).toBe("s");
-    expect(tableSheet["B2"].v).toBe("=SUM(A1:A2)");
-    expect(tableSheet["B2"].t).toBe("s");
-    expect(tableSheet["B2"].f).toBeUndefined();
-    expect(tableSheet["C2"].v).toBe(1500);
-    expect(tableSheet["B3"].v).toBe("বাংলা");
+    expect(workbookXml).toContain("P1-2 Table 1");
+    expect(workbookXml).toContain("Other Text");
+    expect(workbookXml).toContain("Summary");
+    expect(sheet1Xml).toContain("00123");
+    expect(sheet1Xml).toContain("=SUM(A1:A2)");
+    expect(sheet1Xml).not.toContain("<f>");
+    expect(sheet1Xml).toContain("<v>1500</v>");
+    expect(sheet1Xml).toContain("বাংলা");
   });
 
   it("detects scanned/image-only PDFs, explains OCR is not guaranteed, and cleans up OCR resources", async () => {

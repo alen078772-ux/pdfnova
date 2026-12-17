@@ -1,4 +1,6 @@
+import JSZip from "jszip";
 import { validateOcrPdfInput } from "@/lib/processors/pdf/ocr-pdf";
+import { escapeXml } from "@/lib/processors/pdf/pdf-to-word";
 import { getPdfJs } from "@/lib/processors/pdf/pdfjs";
 import { ProcessingError } from "@/lib/processors/shared/errors";
 import {
@@ -26,7 +28,8 @@ export interface RenderedPdfSlidePage {
   readonly pageNumber: number;
   readonly widthPt: number;
   readonly heightPt: number;
-  readonly pngBase64DataUrl: string;
+  readonly pngBase64DataUrl?: string;
+  readonly pngBytes?: Uint8Array;
 }
 
 export interface PdfToPowerPointBackend {
@@ -161,13 +164,26 @@ export function createBrowserPdfToPowerPointBackend(): PdfToPowerPointBackend {
               canvas,
               viewport,
             }).promise;
-            const pngBase64DataUrl = canvas.toDataURL("image/png");
-            slides.push({
-              pageNumber,
-              widthPt: baseViewport.width,
-              heightPt: baseViewport.height,
-              pngBase64DataUrl,
-            });
+            const pngBlob = await new Promise<Blob | null>((resolve) =>
+              canvas.toBlob(resolve, "image/png")
+            );
+            if (pngBlob) {
+              const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
+              slides.push({
+                pageNumber,
+                widthPt: baseViewport.width,
+                heightPt: baseViewport.height,
+                pngBytes,
+              });
+            } else {
+              const pngBase64DataUrl = canvas.toDataURL("image/png");
+              slides.push({
+                pageNumber,
+                widthPt: baseViewport.width,
+                heightPt: baseViewport.height,
+                pngBase64DataUrl,
+              });
+            }
           } finally {
             canvas.width = 0;
             canvas.height = 0;
@@ -275,42 +291,162 @@ export async function convertPdfBytesToPowerPoint(
     );
   }
 
-  const { default: PptxGenJS } = await import("pptxgenjs");
-  const pptx = new PptxGenJS();
-  pptx.title = sanitizeBaseName(filename);
-  pptx.author = "KagojKit";
-  pptx.company = "KagojKit Browser Engine";
+  const emuPerInch = 914400;
 
-  pptx.defineLayout({
-    name: "KAGOJKIT_CUSTOM",
-    width: slideWidthIn,
-    height: slideHeightIn,
-  });
-  pptx.layout = "KAGOJKIT_CUSTOM";
+  const decodePngDataUrl = (dataUrl: string, pageNum: number): Uint8Array => {
+    const prefix = "data:image/png;base64,";
+    if (!dataUrl.startsWith(prefix)) {
+      throw new ProcessingError(
+        `Rendered slide ${pageNum} is not a valid PNG data URL.`
+      );
+    }
+    const b64 = dataUrl.slice(prefix.length);
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) {
+      out[i] = bin.charCodeAt(i);
+    }
+    return out;
+  };
 
-  for (const slideData of renderedSlides) {
-    const slide = pptx.addSlide();
-    slide.background = { color: "FFFFFF" };
+  const resolveSlidePngBytes = (slideData: RenderedPdfSlidePage): Uint8Array => {
+    const out = slideData.pngBytes
+      ? slideData.pngBytes
+      : slideData.pngBase64DataUrl
+        ? decodePngDataUrl(slideData.pngBase64DataUrl, slideData.pageNumber)
+        : null;
+    if (!out) {
+      throw new ProcessingError(
+        `Rendered slide ${slideData.pageNumber} is missing PNG image data.`
+      );
+    }
+    if (
+      out.length < 8 ||
+      out[0] !== 0x89 ||
+      out[1] !== 0x50 ||
+      out[2] !== 0x4e ||
+      out[3] !== 0x47
+    ) {
+      throw new ProcessingError(
+        `Rendered slide ${slideData.pageNumber} does not contain a valid PNG signature.`
+      );
+    }
+    return out;
+  };
+
+  const zip = new JSZip();
+  const safeTitle = escapeXml(sanitizeBaseName(filename));
+  const slideCx = Math.round(slideWidthIn * emuPerInch);
+  const slideCy = Math.round(slideHeightIn * emuPerInch);
+
+  const slideOverrides = renderedSlides
+    .map(
+      (_, idx) =>
+        `<Override PartName="/ppt/slides/slide${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`
+    )
+    .join("");
+
+  zip.file(
+    "[Content_Types].xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>${slideOverrides}</Types>`
+  );
+
+  zip.file(
+    "_rels/.rels",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`
+  );
+
+  zip.file(
+    "docProps/core.xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${safeTitle}</dc:title><dc:creator>KagojKit</dc:creator></cp:coreProperties>`
+  );
+
+  zip.file(
+    "docProps/app.xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>KagojKit Browser Engine</Application><Slides>${renderedSlides.length}</Slides></Properties>`
+  );
+
+  const presRels = renderedSlides
+    .map(
+      (_, idx) =>
+        `<Relationship Id="rId${idx + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${idx + 1}.xml"/>`
+    )
+    .join("");
+  zip.file(
+    "ppt/_rels/presentation.xml.rels",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>${presRels}</Relationships>`
+  );
+
+  const sldIdLst = renderedSlides
+    .map((_, idx) => `<p:sldId id="${256 + idx}" r:id="rId${idx + 2}"/>`)
+    .join("");
+  zip.file(
+    "ppt/presentation.xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>${sldIdLst}</p:sldIdLst><p:sldSz cx="${slideCx}" cy="${slideCy}" type="custom"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`
+  );
+
+  zip.file(
+    "ppt/theme/theme1.xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="KagojKit"><a:themeElements><a:clrScheme name="Office"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="1F497D"/></a:dk2><a:lt2><a:srgbClr val="EEECE1"/></a:lt2><a:accent1><a:srgbClr val="4F81BD"/></a:accent1><a:accent2><a:srgbClr val="C0504D"/></a:accent2><a:accent3><a:srgbClr val="9BBB59"/></a:accent3><a:accent4><a:srgbClr val="8064A2"/></a:accent4><a:accent5><a:srgbClr val="4BACC6"/></a:accent5><a:accent6><a:srgbClr val="F79646"/></a:accent6><a:hlink><a:srgbClr val="0000FF"/></a:hlink><a:folHlink><a:srgbClr val="800080"/></a:folHlink></a:clrScheme><a:fontScheme name="Office"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="Office"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`
+  );
+
+  zip.file(
+    "ppt/slideMasters/_rels/slideMaster1.xml.rels",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>`
+  );
+  zip.file(
+    "ppt/slideMasters/slideMaster1.xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>`
+  );
+
+  zip.file(
+    "ppt/slideLayouts/_rels/slideLayout1.xml.rels",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>`
+  );
+  zip.file(
+    "ppt/slideLayouts/slideLayout1.xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld></p:sldLayout>`
+  );
+
+  for (let idx = 0; idx < renderedSlides.length; idx += 1) {
+    const slideData = renderedSlides[idx];
+    const slideNum = idx + 1;
+    const pngBytes = resolveSlidePngBytes(slideData);
     const box = computeSlideImageBox(
       slideData.widthPt,
       slideData.heightPt,
       slideWidthIn,
       slideHeightIn
     );
-    slide.addImage({
-      data: slideData.pngBase64DataUrl,
-      x: box.x,
-      y: box.y,
-      w: box.w,
-      h: box.h,
+    if (!(box.w > 0 && box.h > 0)) {
+      throw new ProcessingError(
+        `Invalid slide image dimensions for page ${slideData.pageNumber}.`
+      );
+    }
+
+    const xEmu = Math.round(box.x * emuPerInch);
+    const yEmu = Math.round(box.y * emuPerInch);
+    const wEmu = Math.round(box.w * emuPerInch);
+    const hEmu = Math.round(box.h * emuPerInch);
+
+    // PNGs are already zlib-compressed; STORE avoids wasted re-deflate CPU on large decks
+    zip.file(`ppt/media/image${slideNum}.png`, pngBytes, {
+      compression: "STORE",
     });
+    zip.file(
+      `ppt/slides/_rels/slide${slideNum}.xml.rels`,
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${slideNum}.png"/></Relationships>`
+    );
+    zip.file(
+      `ppt/slides/slide${slideNum}.xml`,
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:pic><p:nvPicPr><p:cNvPr id="2" name="Slide ${slideNum}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${xEmu}" y="${yEmu}"/><a:ext cx="${wEmu}" cy="${hEmu}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree></p:cSld></p:sld>`
+    );
   }
 
-  const pptxOutput = await pptx.write({ outputType: "uint8array" });
-  const pptxBytes =
-    pptxOutput instanceof Uint8Array
-      ? pptxOutput
-      : new Uint8Array(pptxOutput as ArrayBuffer);
+  const pptxBytes = await zip.generateAsync({
+    type: "uint8array",
+    compression: "DEFLATE",
+  });
 
   const blob = createBlob(pptxBytes, PPTX_MIME_TYPE);
   const outFilename = buildOutputFilename(filename, "slides", "pptx");

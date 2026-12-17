@@ -1,9 +1,8 @@
 import {
   PDF_TO_EXCEL_LIMITATIONS,
   XLSX_MIME_TYPE,
+  buildXlsxZipBytes,
   extractPdfToExcelData,
-  isFormulaInjectionRisk,
-  isSafeNumericCell,
   sanitizeWorksheetName,
   type PdfToExcelExtractionData,
   type PdfToExcelOptions,
@@ -124,8 +123,8 @@ export function buildWorksheetPreviews(
 }
 
 /**
- * Generate a valid .xlsx workbook using SheetJS (xlsx) while preserving leading zeros and
- * preventing formula injection (=, +, -, @ stored as literal string cells).
+ * Generate a valid .xlsx workbook locally using JSZip + OOXML while preserving leading zeros
+ * and preventing formula injection (=, +, -, @ stored as literal string cells).
  */
 export async function buildSheetJsWorkbookBytes(
   worksheets: readonly SheetPreviewData[],
@@ -137,47 +136,14 @@ export async function buildSheetJsWorkbookBytes(
     );
   }
 
-  const XLSX = await import("xlsx");
-  const wb = XLSX.utils.book_new();
-
-  for (const sheet of worksheets) {
-    const typedAoa = sheet.rows.map((row, rIdx) =>
-      row.map((rawVal) => {
-        const val = rawVal ?? "";
-        if (
-          options.detectNumbersSafely &&
-          rIdx > 0 &&
-          isSafeNumericCell(val)
-        ) {
-          return Number(val.trim());
-        }
-        if (isFormulaInjectionRisk(val)) {
-          return { t: "s" as const, v: val };
-        }
-        return { t: "s" as const, v: val };
-      })
-    );
-
-    const ws = XLSX.utils.aoa_to_sheet(typedAoa);
-    const maxCols = Math.max(1, ...sheet.rows.map((r) => r.length));
-    ws["!cols"] = Array.from({ length: maxCols }, (_, colIdx) => {
-      let maxLen = 10;
-      for (const row of sheet.rows) {
-        maxLen = Math.max(maxLen, Math.min(50, (row[colIdx] ?? "").length + 3));
-      }
-      return { wch: maxLen };
-    });
-
-    XLSX.utils.book_append_sheet(wb, ws, sheet.name);
-  }
-
-  const outArray = XLSX.write(wb, {
-    bookType: "xlsx",
-    type: "array",
-    compression: true,
-  }) as ArrayBuffer | Uint8Array;
-
-  return outArray instanceof Uint8Array ? outArray : new Uint8Array(outArray);
+  return buildXlsxZipBytes(
+    worksheets.map((sheet) => ({
+      name: sheet.name,
+      rows: sheet.rows.map((r) => [...r]),
+      isTableSheet: sheet.isTableSheet,
+    })),
+    { detectNumbersSafely: options.detectNumbersSafely }
+  );
 }
 
 /**
