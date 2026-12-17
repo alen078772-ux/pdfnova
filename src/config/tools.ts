@@ -43,7 +43,7 @@ const VALID_CATEGORIES: ReadonlySet<ToolCategory> = new Set<ToolCategory>([
 ]);
 
 /**
- * Single source of truth for all 36 KagojKit tools.
+ * Single source of truth for all 39 KagojKit tools.
  */
 export const tools: readonly ToolDefinition[] = [
   {
@@ -249,6 +249,42 @@ export const tools: readonly ToolDefinition[] = [
     category: "pdf",
     icon: EyeOff,
     keywords: ["redact", "sanitize", "remove", "blackout", "privacy", "sensitive", "pdf"],
+    color: CATEGORY_COLORS.pdf,
+    status: "available",
+    popular: false,
+  },
+  {
+    id: "fill-pdf-forms",
+    name: "Fill PDF Forms",
+    description: "Detect and fill interactive AcroForm text, checkbox, radio, and dropdown fields locally.",
+    href: "/fill-pdf-forms",
+    category: "pdf",
+    icon: PenLine,
+    keywords: ["fill", "form", "acroform", "checkbox", "radio", "dropdown", "pdf"],
+    color: CATEGORY_COLORS.pdf,
+    status: "available",
+    popular: true,
+  },
+  {
+    id: "flatten-pdf",
+    name: "Flatten PDF",
+    description: "Permanently flatten form fields and annotations into static PDF page content locally.",
+    href: "/flatten-pdf",
+    category: "pdf",
+    icon: Layers,
+    keywords: ["flatten", "lock", "acroform", "annotations", "static", "pdf"],
+    color: CATEGORY_COLORS.pdf,
+    status: "available",
+    popular: false,
+  },
+  {
+    id: "pdf-form-creator",
+    name: "PDF Form Creator",
+    description: "Create fillable AcroForm PDFs with positioned text fields, checkboxes, and dropdowns.",
+    href: "/pdf-form-creator",
+    category: "pdf",
+    icon: FilePlus,
+    keywords: ["form", "creator", "acroform", "fillable", "checkbox", "dropdown", "pdf"],
     color: CATEGORY_COLORS.pdf,
     status: "available",
     popular: false,

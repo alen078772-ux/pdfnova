@@ -336,6 +336,30 @@ export const toolUploadConfigs: Readonly<Record<string, ToolUploadConfig>> = {
     uploadInstruction: "Select or drop a PDF to inspect and prepare PDF/A-compatible archival output locally.",
     inputGuidance: "Accepted format: Single unencrypted PDF up to 50 MB.",
   },
+  "fill-pdf-forms": {
+    acceptMimeTypes: ["application/pdf"],
+    acceptExtensions: [".pdf"],
+    multiple: false,
+    maxFileSizeBytes: 50 * MB,
+    uploadInstruction: "Select or drop a PDF with interactive AcroForm fields to fill locally.",
+    inputGuidance: "Accepted format: Single unencrypted PDF up to 50 MB.",
+  },
+  "flatten-pdf": {
+    acceptMimeTypes: ["application/pdf"],
+    acceptExtensions: [".pdf"],
+    multiple: false,
+    maxFileSizeBytes: 50 * MB,
+    uploadInstruction: "Select or drop a PDF to permanently flatten form fields and annotations locally.",
+    inputGuidance: "Accepted format: Single unencrypted PDF up to 50 MB.",
+  },
+  "pdf-form-creator": {
+    acceptMimeTypes: ["application/pdf"],
+    acceptExtensions: [".pdf"],
+    multiple: false,
+    maxFileSizeBytes: 50 * MB,
+    uploadInstruction: "Optionally select or drop an existing PDF to place interactive AcroForm fields onto its pages.",
+    inputGuidance: "Accepted format: Single unencrypted PDF up to 50 MB (or create a blank form PDF).",
+  },
 };
 
 /**

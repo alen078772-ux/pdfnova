@@ -9,7 +9,7 @@ export interface ToolSeoDetail {
 }
 
 /**
- * Tool-specific FAQs and related tool links for all 36 KagojKit tools.
+ * Tool-specific FAQs and related tool links for all 39 KagojKit tools.
  */
 export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
   "merge-pdf": {
@@ -661,6 +661,61 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
       },
     ],
     relatedToolIds: ["pdf-metadata-editor", "repair-pdf", "ocr-pdf", "unlock-pdf"],
+  },
+  "fill-pdf-forms": {
+    faqs: [
+      {
+        question: "Which PDF form field types are supported?",
+        answer:
+          "KagojKit detects and edits standard AcroForm text fields (single-line and multiline), checkboxes, radio button groups, and dropdown lists. Unsupported or read-only fields are preserved without crashing.",
+      },
+      {
+        question: "Are my filled form values uploaded to a server?",
+        answer:
+          "No. Form inspection, filling, and optional flattening run 100% client-side in your browser using pdf-lib.",
+      },
+      {
+        question: "Can I lock the form after filling it?",
+        answer:
+          "Yes. Enable 'Flatten form fields after filling' before exporting to convert filled values into static PDF text.",
+      },
+    ],
+    relatedToolIds: ["flatten-pdf", "pdf-form-creator", "sign-pdf", "edit-pdf"],
+  },
+  "flatten-pdf": {
+    faqs: [
+      {
+        question: "What does flattening a PDF do?",
+        answer:
+          "Flattening permanently merges interactive AcroForm fields and annotations into static page content so values remain visible but can no longer be edited or extracted as form data.",
+      },
+      {
+        question: "Is flattening reversible?",
+        answer:
+          "No. Once flattened, form fields and removed annotation objects cannot be restored to interactive fields. Always keep a copy of your original editable PDF.",
+      },
+      {
+        question: "Are clickable links preserved when flattening?",
+        answer:
+          "By default, KagojKit preserves clickable hyperlink annotations while flattening form fields and markup annotations. You can uncheck that option if you want all annotations removed.",
+      },
+    ],
+    relatedToolIds: ["fill-pdf-forms", "redact-pdf", "sign-pdf", "pdf-to-pdfa"],
+  },
+  "pdf-form-creator": {
+    faqs: [
+      {
+        question: "Can I create a fillable form from scratch or on an existing PDF?",
+        answer:
+          "Both. You can generate a blank A4 or US Letter form PDF or upload an existing PDF and place text fields, checkboxes, and dropdowns at exact page coordinates.",
+      },
+      {
+        question: "Are the generated forms compatible with Adobe Acrobat and browser PDF viewers?",
+        answer:
+          "Yes. Fields are created using standard PDF AcroForm dictionaries and appearance streams via pdf-lib, with built-in validation for field names, bounds, and dropdown options.",
+      },
+    ],
+    relatedToolIds: ["fill-pdf-forms", "flatten-pdf", "edit-pdf", "sign-pdf"],
   },
 };
 

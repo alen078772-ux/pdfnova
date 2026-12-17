@@ -222,6 +222,30 @@ const RedactPdfWorkspace = dynamic(
   { loading: () => <WorkspaceLoadingSkeleton /> }
 );
 
+const FillPdfFormsWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/FillPdfFormsWorkspace").then(
+      (m) => m.FillPdfFormsWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const FlattenPdfWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/FlattenPdfWorkspace").then(
+      (m) => m.FlattenPdfWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const PdfFormCreatorWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/PdfFormCreatorWorkspace").then(
+      (m) => m.PdfFormCreatorWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
 const ComparePdfWorkspace = dynamic(
   () =>
     import("@/components/tools/workspaces/ComparePdfWorkspace").then(
@@ -471,6 +495,24 @@ export function ToolWorkspace({
       case "redact-pdf":
         return (
           <RedactPdfWorkspace toolName={toolName} uploadConfig={uploadConfig} />
+        );
+      case "fill-pdf-forms":
+        return (
+          <FillPdfFormsWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
+        );
+      case "flatten-pdf":
+        return (
+          <FlattenPdfWorkspace toolName={toolName} uploadConfig={uploadConfig} />
+        );
+      case "pdf-form-creator":
+        return (
+          <PdfFormCreatorWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
         );
       case "compare-pdf":
         return (
