@@ -55,7 +55,11 @@ function useBlobUrl(blob: Blob | null): string | null {
   return blob && entry?.blob === blob ? entry.url : null;
 }
 
-export function ExamPhotoMakerWorkspace() {
+export function ExamPhotoMakerWorkspace({
+  uploadConfig = EXAM_UPLOAD_CONFIG,
+}: {
+  readonly uploadConfig?: ToolUploadConfig;
+}) {
   const [selectedFiles, setSelectedFiles] = useState<SelectedFileItem[]>([]);
   const [originalDims, setOriginalDims] = useState<{
     width: number;
@@ -251,7 +255,7 @@ export function ExamPhotoMakerWorkspace() {
       className="space-y-6 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-8"
     >
       <FileUploadZone
-        config={EXAM_UPLOAD_CONFIG}
+        config={uploadConfig}
         files={selectedFiles}
         onFilesChange={handleFilesChange}
         disabled={isProcessing}
@@ -304,12 +308,12 @@ export function ExamPhotoMakerWorkspace() {
                   width: `${crop.width * 100}%`,
                   height: `${crop.height * 100}%`,
                 }}
-                className="absolute cursor-move border-2 border-primary bg-primary/15"
+                className="absolute cursor-move touch-none border-2 border-primary bg-primary/15"
               >
                 <div
                   role="presentation"
                   onPointerDown={(e) => handlePointerDown("resize", e)}
-                  className="absolute -right-1.5 -bottom-1.5 h-4 w-4 cursor-nwse-resize rounded-xs border border-white bg-primary"
+                  className="absolute -right-1.5 -bottom-1.5 h-4 w-4 cursor-nwse-resize touch-none rounded-xs border border-white bg-primary"
                 />
               </div>
             </div>

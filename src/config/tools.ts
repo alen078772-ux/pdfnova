@@ -43,7 +43,7 @@ const VALID_CATEGORIES: ReadonlySet<ToolCategory> = new Set<ToolCategory>([
 ]);
 
 /**
- * Single source of truth for all 18 KagojKit tools.
+ * Single source of truth for all 36 KagojKit tools.
  */
 export const tools: readonly ToolDefinition[] = [
   {

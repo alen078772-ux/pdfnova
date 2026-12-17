@@ -52,9 +52,17 @@ export default async function ToolPage({ params }: ToolPageProps) {
 
   const uploadConfig = getToolUploadConfig(toolDef.id);
 
+  const categoryMeta =
+    toolDef.category === "pdf"
+      ? { label: "PDF Tools", href: "/#pdf-tools" }
+      : toolDef.category === "image"
+        ? { label: "Image Tools", href: "/#image-tools" }
+        : { label: "Smart Tools", href: "/#smart-tools" };
+
   const toolUrl = `${siteConfig.url}${toolDef.href}`;
   const breadcrumbSchema = buildBreadcrumbSchema([
-    { name: siteConfig.name, url: siteConfig.url },
+    { name: "Home", url: siteConfig.url },
+    { name: categoryMeta.label, url: `${siteConfig.url}${categoryMeta.href}` },
     { name: toolDef.name, url: toolUrl },
   ]);
 

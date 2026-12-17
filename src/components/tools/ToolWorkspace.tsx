@@ -453,7 +453,7 @@ export function ToolWorkspace({
           />
         );
       case "exam-photo-maker":
-        return <ExamPhotoMakerWorkspace />;
+        return <ExamPhotoMakerWorkspace uploadConfig={uploadConfig} />;
       case "webp-heic-converter":
         return <WebpHeicConverterWorkspace uploadConfig={uploadConfig} />;
       case "crop-pdf":

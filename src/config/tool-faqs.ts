@@ -9,7 +9,7 @@ export interface ToolSeoDetail {
 }
 
 /**
- * Tool-specific FAQs and related tool links for all 18 KagojKit tools.
+ * Tool-specific FAQs and related tool links for all 36 KagojKit tools.
  */
 export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
   "merge-pdf": {
