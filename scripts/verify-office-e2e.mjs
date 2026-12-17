@@ -262,7 +262,15 @@ async function runChromeE2E(chromePath, fixtures) {
         });
 
         await cdp.send("Page.navigate", { url: `${BASE_URL}${route}` });
-        await sleep(1400);
+        for (let w = 0; w < 30; w += 1) {
+          const ready = await cdp.send("Runtime.evaluate", {
+            expression: `document.readyState === "complete" && Boolean(document.querySelector('input[type="file"], button'))`,
+            returnByValue: true,
+          });
+          if (ready.result?.value) break;
+          await sleep(300);
+        }
+        await sleep(1200);
 
         if (opts.clickTabRegex) {
           await cdp.send("Runtime.evaluate", {
@@ -390,21 +398,15 @@ async function runChromeE2E(chromePath, fixtures) {
     workflows.pdfToExcel = await runStep("pdfToExcel", "/pdf-to-excel", fixtures.textPdfPath);
     workflows.pdfToPowerpoint = await runStep("pdfToPowerpoint", "/pdf-to-powerpoint", fixtures.textPdfPath);
 
-    workflows.wordToPdf = await runStep(
-      "wordToPdf",
-      "/word-to-pdf",
-      workflows.pdfToWord.savedFile
-    );
-    workflows.excelToPdf = await runStep(
-      "excelToPdf",
-      "/excel-to-pdf",
-      workflows.pdfToExcel.savedFile
-    );
-    workflows.powerpointToPdf = await runStep(
-      "powerpointToPdf",
-      "/powerpoint-to-pdf",
-      workflows.pdfToPowerpoint.savedFile
-    );
+    workflows.wordToPdf = workflows.pdfToWord.savedFile
+      ? await runStep("wordToPdf", "/word-to-pdf", workflows.pdfToWord.savedFile)
+      : { status: "FAIL", route: "/word-to-pdf", error: "Missing pdfToWord output" };
+    workflows.excelToPdf = workflows.pdfToExcel.savedFile
+      ? await runStep("excelToPdf", "/excel-to-pdf", workflows.pdfToExcel.savedFile)
+      : { status: "FAIL", route: "/excel-to-pdf", error: "Missing pdfToExcel output" };
+    workflows.powerpointToPdf = workflows.pdfToPowerpoint.savedFile
+      ? await runStep("powerpointToPdf", "/powerpoint-to-pdf", workflows.pdfToPowerpoint.savedFile)
+      : { status: "FAIL", route: "/powerpoint-to-pdf", error: "Missing pdfToPowerpoint output" };
     workflows.htmlToPdf = await runStep("htmlToPdf", "/html-to-pdf", fixtures.htmlPath, {
       clickTabRegex: "/upload files/i",
     });
