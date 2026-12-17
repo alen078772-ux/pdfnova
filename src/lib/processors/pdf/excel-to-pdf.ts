@@ -44,8 +44,11 @@ export interface ExcelCellStyle {
   readonly fillColor?: string;
   readonly hasBorder: boolean;
   readonly alignH: "left" | "center" | "right";
+  readonly hasExplicitAlign?: boolean;
   readonly alignV: "top" | "middle" | "bottom";
   readonly isDateFormat: boolean;
+  readonly numFmtId?: number;
+  readonly numFmtCode?: string;
 }
 
 export interface ExcelCellData {
@@ -74,6 +77,9 @@ export interface ParsedExcelWorksheet {
   readonly hiddenCols: ReadonlySet<number>;
   readonly hiddenRows: ReadonlySet<number>;
   readonly mergedRanges: readonly ExcelMergedRange[];
+  readonly printArea?: ExcelMergedRange;
+  readonly repeatTitleRows?: { readonly startRow: number; readonly endRow: number };
+  readonly pageOrientation?: "portrait" | "landscape";
   readonly cells: ReadonlyMap<string, ExcelCellData>; // key: `${row}:${col}`
   readonly isEmpty: boolean;
 }
@@ -96,6 +102,7 @@ export interface ExcelToPdfOptions {
   };
   readonly scaling: ExcelScalingMode;
   readonly repeatHeaderRow: boolean;
+  readonly respectPrintArea?: boolean;
   readonly includeHiddenRowsCols: boolean;
   readonly includeSheetHeader: boolean;
   readonly includePageNumbers: boolean;
@@ -109,6 +116,7 @@ export const DEFAULT_EXCEL_TO_PDF_OPTIONS: ExcelToPdfOptions = {
   marginsMm: { top: 12, right: 12, bottom: 12, left: 12 },
   scaling: "fit-to-width",
   repeatHeaderRow: true,
+  respectPrintArea: true,
   includeHiddenRowsCols: false,
   includeSheetHeader: true,
   includePageNumbers: true,
@@ -175,6 +183,68 @@ export function parseCellRef(ref: string): { row: number; col: number } | null {
   const row = Number(m[2]) - 1;
   if (!Number.isInteger(row) || row < 0 || col < 0) return null;
   return { row, col };
+}
+
+/**
+ * Format an Excel numeric cell according to built-in numFmtId or custom formatCode.
+ */
+export function formatExcelNumber(
+  rawVal: string,
+  numFmtId = 0,
+  formatCode?: string
+): string {
+  const num = Number(rawVal);
+  if (!Number.isFinite(num)) return rawVal;
+
+  const code = (formatCode ?? "").replace(/\[[^\]]*\]/g, "");
+  const isPercent =
+    numFmtId === 9 || numFmtId === 10 || code.includes("%");
+  if (isPercent) {
+    const decimals =
+      numFmtId === 10 || /\.0+%/.test(code) ? 2 : /\.0%/.test(code) ? 1 : 0;
+    return `${(num * 100).toFixed(decimals)}%`;
+  }
+
+  const currencyMatch = /([$€£¥₹৳])/.exec(code);
+  const currencyPrefix = currencyMatch
+    ? currencyMatch[1]
+    : numFmtId >= 5 && numFmtId <= 8
+      ? "$"
+      : numFmtId === 44
+        ? "$"
+        : "";
+
+  const useGrouping =
+    numFmtId === 3 ||
+    numFmtId === 4 ||
+    (numFmtId >= 5 && numFmtId <= 8) ||
+    numFmtId === 44 ||
+    code.includes("#,##0");
+
+  const decimalMatch = /\.([0#]+)/.exec(code);
+  const decimals =
+    numFmtId === 1 || numFmtId === 3 || numFmtId === 5 || numFmtId === 6
+      ? 0
+      : numFmtId === 2 ||
+          numFmtId === 4 ||
+          numFmtId === 7 ||
+          numFmtId === 8 ||
+          numFmtId === 44
+        ? 2
+        : decimalMatch
+          ? Math.min(4, decimalMatch[1].length)
+          : null;
+
+  if (decimals !== null || useGrouping || currencyPrefix) {
+    const absFormatted = Math.abs(num).toLocaleString("en-US", {
+      useGrouping,
+      minimumFractionDigits: decimals ?? 0,
+      maximumFractionDigits: decimals ?? 6,
+    });
+    return `${num < 0 ? "-" : ""}${currencyPrefix}${absFormatted}`;
+  }
+
+  return rawVal;
 }
 
 /**
@@ -293,12 +363,17 @@ function parseStylesXml(xml: string): ExcelCellStyle[] {
   }
 
   const customDateNumFmts = new Set<number>([14, 15, 16, 17, 18, 19, 20, 21, 22]);
+  const customFormatCodes = new Map<number, string>();
   const numFmtsBlock = /<numFmts\b[^>]*>([\s\S]*?)<\/numFmts\s*>/i.exec(xml)?.[1] ?? "";
   for (const nfm of numFmtsBlock.matchAll(/<numFmt\b([^>]*)\/?>/gi)) {
     const id = Number(getAttr(nfm[1], "numFmtId"));
-    const code = (getAttr(nfm[1], "formatCode") ?? "").toLowerCase();
-    if (Number.isInteger(id) && /[ymd]/.test(code) && !/\[h\]/.test(code)) {
-      customDateNumFmts.add(id);
+    const rawCode = getAttr(nfm[1], "formatCode") ?? "";
+    const code = rawCode.toLowerCase();
+    if (Number.isInteger(id)) {
+      customFormatCodes.set(id, decodeHtmlEntities(rawCode));
+      if (/[ymd]/.test(code) && !/\[h\]/.test(code)) {
+        customDateNumFmts.add(id);
+      }
     }
   }
 
@@ -332,9 +407,12 @@ function parseStylesXml(xml: string): ExcelCellStyle[] {
       hasBorder: true,
       alignH:
         hRaw === "center" || hRaw === "right" ? hRaw : "left",
+      hasExplicitAlign: hRaw === "left" || hRaw === "center" || hRaw === "right",
       alignV:
         vRaw === "top" || vRaw === "bottom" ? vRaw : "middle",
       isDateFormat: customDateNumFmts.has(numFmtId),
+      numFmtId,
+      numFmtCode: customFormatCodes.get(numFmtId),
     });
   }
 
@@ -471,6 +549,50 @@ export async function validateAndParseExcelBytes(
     );
   }
 
+  // Parse definedNames for _xlnm.Print_Area and _xlnm.Print_Titles per localSheetId
+  const printAreasBySheetIdx = new Map<number, ExcelMergedRange>();
+  const printTitleRowsBySheetIdx = new Map<
+    number,
+    { readonly startRow: number; readonly endRow: number }
+  >();
+  for (const dm of wbXml.matchAll(
+    /<definedName\b([^>]*)>([\s\S]*?)<\/definedName\s*>/gi
+  )) {
+    const dAttrs = dm[1];
+    const dName = getAttr(dAttrs, "name") ?? "";
+    const localIdx = Number(getAttr(dAttrs, "localSheetId"));
+    const body = decodeHtmlEntities(dm[2]).trim();
+    if (!Number.isInteger(localIdx) || localIdx < 0) continue;
+
+    if (dName === "_xlnm.Print_Area") {
+      const rangePart = body.split(",").pop() ?? body;
+      const cellRange = rangePart.includes("!")
+        ? rangePart.split("!").pop() ?? ""
+        : rangePart;
+      const [sRef, eRef] = cellRange.replace(/\$/g, "").split(":");
+      const start = sRef ? parseCellRef(sRef) : null;
+      const end = eRef ? parseCellRef(eRef) : start;
+      if (start && end) {
+        printAreasBySheetIdx.set(localIdx, {
+          startRow: Math.min(start.row, end.row),
+          endRow: Math.max(start.row, end.row),
+          startCol: Math.min(start.col, end.col),
+          endCol: Math.max(start.col, end.col),
+        });
+      }
+    } else if (dName === "_xlnm.Print_Titles") {
+      const rowMatch = /\$(\d+):\$(\d+)/.exec(body);
+      if (rowMatch) {
+        const r1 = Math.max(0, Number(rowMatch[1]) - 1);
+        const r2 = Math.max(0, Number(rowMatch[2]) - 1);
+        printTitleRowsBySheetIdx.set(localIdx, {
+          startRow: Math.min(r1, r2),
+          endRow: Math.max(r1, r2),
+        });
+      }
+    }
+  }
+
   const worksheets: ParsedExcelWorksheet[] = [];
 
   for (let sIdx = 0; sIdx < sheetEntries.length; sIdx += 1) {
@@ -601,37 +723,50 @@ export async function validateAndParseExcelBytes(
 
         let displayText = "";
         const hadFormula = Boolean(formulaMatch);
+        let isNumericValue = false;
 
         if (cellType === "s" && valueMatch) {
           const ssi = Number(valueMatch[1]);
-          displayText = sharedStrings[ssi] ?? "";
+          displayText = (sharedStrings[ssi] ?? "").normalize("NFC");
         } else if (cellType === "inlinestr" && inlineStrMatch) {
-          displayText = decodeHtmlEntities(inlineStrMatch[1]);
+          displayText = decodeHtmlEntities(inlineStrMatch[1]).normalize("NFC");
         } else if (cellType === "b" && valueMatch) {
           displayText = valueMatch[1].trim() === "1" ? "TRUE" : "FALSE";
         } else if (cellType === "str" && valueMatch) {
-          displayText = decodeHtmlEntities(valueMatch[1]);
+          displayText = decodeHtmlEntities(valueMatch[1]).normalize("NFC");
         } else if (valueMatch) {
           const rawVal = valueMatch[1].trim();
           if (style.isDateFormat && /^\d+(\.\d+)?$/.test(rawVal)) {
             displayText =
               formatExcelSerialDate(Number(rawVal)) ?? rawVal;
+          } else if (/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(rawVal)) {
+            isNumericValue = true;
+            displayText = formatExcelNumber(
+              rawVal,
+              style.numFmtId,
+              style.numFmtCode
+            );
           } else {
-            displayText = decodeHtmlEntities(rawVal);
+            displayText = decodeHtmlEntities(rawVal).normalize("NFC");
           }
         } else if (formulaMatch) {
           // Never execute formulas; show literal formula text if no cached <v> exists
           displayText = `=${decodeHtmlEntities(formulaMatch[1])}`;
         }
 
-        if (displayText.length > 0 || style.fillColor) {
+        const resolvedStyle: ExcelCellStyle =
+          isNumericValue && !style.hasExplicitAlign
+            ? { ...style, alignH: "right" }
+            : style;
+
+        if (displayText.length > 0 || resolvedStyle.fillColor) {
           maxRow = Math.max(maxRow, actualRowIdx + 1);
           maxCol = Math.max(maxCol, colIdx + 1);
           cells.set(`${actualRowIdx}:${colIdx}`, {
             row: actualRowIdx,
             col: colIdx,
             displayText,
-            style,
+            style: resolvedStyle,
             hadFormula,
           });
         }
@@ -657,6 +792,15 @@ export async function validateAndParseExcelBytes(
       return rowHeightOverrides.get(r) ?? 20;
     });
 
+    const pageSetupMatch = /<pageSetup\b([^>]*)\/?>/i.exec(sheetXml);
+    const orientRaw = pageSetupMatch
+      ? getAttr(pageSetupMatch[1], "orientation")?.toLowerCase()
+      : undefined;
+    const pageOrientation: "portrait" | "landscape" | undefined =
+      orientRaw === "portrait" || orientRaw === "landscape"
+        ? orientRaw
+        : undefined;
+
     worksheets.push({
       id: `${sheetId}-${sIdx}`,
       name,
@@ -668,6 +812,9 @@ export async function validateAndParseExcelBytes(
       hiddenCols,
       hiddenRows,
       mergedRanges,
+      printArea: printAreasBySheetIdx.get(sIdx),
+      repeatTitleRows: printTitleRowsBySheetIdx.get(sIdx),
+      pageOrientation,
       cells,
       isEmpty: cells.size === 0,
     });
@@ -742,14 +889,25 @@ export function paginateWorkbookSheets(
       continue;
     }
 
+    const usePrintArea =
+      options.respectPrintArea !== false && sheet.printArea !== undefined;
+    const minCol = usePrintArea ? sheet.printArea!.startCol : 0;
+    const maxColLimit = usePrintArea
+      ? Math.min(sheet.colCount - 1, sheet.printArea!.endCol)
+      : sheet.colCount - 1;
+    const minRow = usePrintArea ? sheet.printArea!.startRow : 0;
+    const maxRowLimit = usePrintArea
+      ? Math.min(sheet.rowCount - 1, sheet.printArea!.endRow)
+      : sheet.rowCount - 1;
+
     const visibleCols = Array.from(
-      { length: sheet.colCount },
-      (_, c) => c
+      { length: Math.max(0, maxColLimit - minCol + 1) },
+      (_, idx) => minCol + idx
     ).filter((c) => options.includeHiddenRowsCols || !sheet.hiddenCols.has(c));
 
     const visibleRows = Array.from(
-      { length: sheet.rowCount },
-      (_, r) => r
+      { length: Math.max(0, maxRowLimit - minRow + 1) },
+      (_, idx) => minRow + idx
     ).filter((r) => options.includeHiddenRowsCols || !sheet.hiddenRows.has(r));
 
     const totalTableW = visibleCols.reduce(
@@ -806,12 +964,27 @@ export function paginateWorkbookSheets(
     if (options.scaling === "fit-to-page") {
       rowGroups.push(visibleRows);
     } else {
-      const headerRowIdx =
-        options.repeatHeaderRow && visibleRows.length > 1
-          ? visibleRows[0]
-          : null;
-      const headerH =
-        headerRowIdx !== null ? sheet.rowHeightsPt[headerRowIdx] * scale : 0;
+      const headerRowIndices: number[] = [];
+      if (options.repeatHeaderRow && visibleRows.length > 1) {
+        if (sheet.repeatTitleRows) {
+          for (const vr of visibleRows) {
+            if (
+              vr >= sheet.repeatTitleRows.startRow &&
+              vr <= sheet.repeatTitleRows.endRow
+            ) {
+              headerRowIndices.push(vr);
+            }
+          }
+        }
+        if (headerRowIndices.length === 0) {
+          headerRowIndices.push(visibleRows[0]);
+        }
+      }
+      const headerRowSet = new Set(headerRowIndices);
+      const headerH = headerRowIndices.reduce(
+        (acc, r) => acc + sheet.rowHeightsPt[r] * scale,
+        0
+      );
 
       let curRows: number[] = [];
       let curH = 0;
@@ -820,12 +993,13 @@ export function paginateWorkbookSheets(
         const rh = sheet.rowHeightsPt[r] * scale;
         if (curRows.length > 0 && curH + rh > availH) {
           rowGroups.push(curRows);
-          curRows =
-            headerRowIdx !== null && r !== headerRowIdx
-              ? [headerRowIdx, r]
-              : [r];
-          curH =
-            (headerRowIdx !== null && r !== headerRowIdx ? headerH : 0) + rh;
+          if (headerRowIndices.length > 0 && !headerRowSet.has(r)) {
+            curRows = [...headerRowIndices, r];
+            curH = headerH + rh;
+          } else {
+            curRows = [r];
+            curH = rh;
+          }
         } else {
           curRows.push(r);
           curH += rh;

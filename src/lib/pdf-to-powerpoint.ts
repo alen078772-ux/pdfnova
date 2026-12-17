@@ -1,6 +1,10 @@
 import JSZip from "jszip";
 import { validateOcrPdfInput } from "@/lib/processors/pdf/ocr-pdf";
-import { escapeXml } from "@/lib/processors/pdf/pdf-to-word";
+import {
+  escapeXml,
+  groupItemsIntoRows,
+  type PdfTextItem,
+} from "@/lib/processors/pdf/pdf-to-word";
 import { getPdfJs } from "@/lib/processors/pdf/pdfjs";
 import { ProcessingError } from "@/lib/processors/shared/errors";
 import {
@@ -24,12 +28,23 @@ export const PDF_TO_PPTX_DISCLOSURE: readonly string[] = [
   "Processing runs 100% in your browser; documents never leave your device.",
 ];
 
+export interface SlideTextElement {
+  readonly xPt: number;
+  readonly yPt: number;
+  readonly wPt: number;
+  readonly hPt: number;
+  readonly fontSizePt: number;
+  readonly text: string;
+  readonly bold?: boolean;
+}
+
 export interface RenderedPdfSlidePage {
   readonly pageNumber: number;
   readonly widthPt: number;
   readonly heightPt: number;
   readonly pngBase64DataUrl?: string;
   readonly pngBytes?: Uint8Array;
+  readonly textElements?: readonly SlideTextElement[];
 }
 
 export interface PdfToPowerPointBackend {
@@ -41,8 +56,12 @@ export interface PdfToPowerPointBackend {
   ): Promise<readonly RenderedPdfSlidePage[]>;
 }
 
+export type PdfToPowerPointMode = "visual" | "editable-text";
+
 export interface PdfToPowerPointOptions {
   readonly renderScale?: number;
+  readonly mode?: PdfToPowerPointMode;
+  readonly includeSpeakerNotes?: boolean;
   readonly signal?: AbortSignal;
 }
 
@@ -77,6 +96,60 @@ export function computeBoundedRenderScale(
   return Math.max(0.5, Math.min(safeRequested, maxAllowedScale));
 }
 
+/**
+ * Extract positioned SlideTextElement boxes from pdfjs-dist text content items.
+ */
+export function extractSlideTextElements(
+  items: readonly PdfTextItem[],
+  pageHeightPt: number
+): SlideTextElement[] {
+  const rows = groupItemsIntoRows(items);
+  const elements: SlideTextElement[] = [];
+
+  for (const row of rows) {
+    const first = row.items[0];
+    const last = row.items[row.items.length - 1];
+    if (!first || !last) continue;
+
+    let text = "";
+    let prevEnd: number | null = null;
+    const spaceGap = Math.max(1.5, row.avgHeight * 0.16);
+    for (const item of row.items) {
+      const txt = item.text;
+      if (!txt) continue;
+      if (prevEnd !== null && item.x - prevEnd > spaceGap && !text.endsWith(" ") && !txt.startsWith(" ")) {
+        text += " ";
+      }
+      text += txt;
+      prevEnd = item.x + Math.max(item.width, txt.length * row.avgHeight * 0.45);
+    }
+    const clean = text.replace(/\s+/g, " ").trim().normalize("NFC");
+    if (!clean) continue;
+
+    const minX = Math.max(0, first.x);
+    const maxX = Math.max(
+      minX + 20,
+      last.x + Math.max(last.width, last.text.length * row.avgHeight * 0.48)
+    );
+    const fontSizePt = Math.max(8, Math.min(60, Math.round(row.avgHeight)));
+    const topY = Math.max(0, pageHeightPt - row.y - row.avgHeight);
+    const bold = row.items.some(
+      (it) => it.fontName && /bold|black|heavy|semibold/i.test(it.fontName)
+    );
+
+    elements.push({
+      xPt: minX,
+      yPt: topY,
+      wPt: maxX - minX + 8,
+      hPt: Math.max(14, row.avgHeight * 1.4),
+      fontSizePt,
+      text: clean,
+      bold,
+    });
+  }
+
+  return elements;
+}
 /**
  * Compute proportional contain-fit placement (in inches) for a page inside a slide.
  */
@@ -159,6 +232,30 @@ export function createBrowserPdfToPowerPointBackend(): PdfToPowerPointBackend {
           ctx.fillRect(0, 0, canvas.width, canvas.height);
 
           try {
+            const textContent = await page.getTextContent();
+            const pdfTextItems: PdfTextItem[] = [];
+            for (const rawItem of textContent.items) {
+              if ("str" in rawItem && typeof rawItem.str === "string") {
+                const transform = rawItem.transform ?? [1, 0, 0, 1, 0, 0];
+                pdfTextItems.push({
+                  text: rawItem.str,
+                  x: Number(transform[4] ?? 0),
+                  y: Number(transform[5] ?? 0),
+                  width: Number(rawItem.width ?? 0),
+                  height: Math.max(
+                    Number(rawItem.height ?? 0),
+                    Math.abs(Number(transform[3] ?? 11))
+                  ),
+                  fontName:
+                    "fontName" in rawItem ? String(rawItem.fontName) : undefined,
+                });
+              }
+            }
+            const textElements = extractSlideTextElements(
+              pdfTextItems,
+              baseViewport.height
+            );
+
             await page.render({
               canvasContext: ctx,
               canvas,
@@ -174,6 +271,7 @@ export function createBrowserPdfToPowerPointBackend(): PdfToPowerPointBackend {
                 widthPt: baseViewport.width,
                 heightPt: baseViewport.height,
                 pngBytes,
+                textElements,
               });
             } else {
               const pngBase64DataUrl = canvas.toDataURL("image/png");
@@ -182,6 +280,7 @@ export function createBrowserPdfToPowerPointBackend(): PdfToPowerPointBackend {
                 widthPt: baseViewport.width,
                 heightPt: baseViewport.height,
                 pngBase64DataUrl,
+                textElements,
               });
             }
           } finally {
@@ -339,11 +438,20 @@ export async function convertPdfBytesToPowerPoint(
   const slideCx = Math.round(slideWidthIn * emuPerInch);
   const slideCy = Math.round(slideHeightIn * emuPerInch);
 
+  const emuPerPt = 12700;
+  const includeNotes = options.includeSpeakerNotes !== false;
+  const editableTextMode = options.mode === "editable-text";
+
   const slideOverrides = renderedSlides
-    .map(
-      (_, idx) =>
-        `<Override PartName="/ppt/slides/slide${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`
-    )
+    .map((s, idx) => {
+      const slideOverride = `<Override PartName="/ppt/slides/slide${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`;
+      const hasNotes =
+        includeNotes && s.textElements && s.textElements.length > 0;
+      const notesOverride = hasNotes
+        ? `<Override PartName="/ppt/notesSlides/notesSlide${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/>`
+        : "";
+      return slideOverride + notesOverride;
+    })
     .join("");
 
   zip.file(
@@ -429,18 +537,80 @@ export async function convertPdfBytesToPowerPoint(
     const wEmu = Math.round(box.w * emuPerInch);
     const hEmu = Math.round(box.h * emuPerInch);
 
+    const useEditableText =
+      editableTextMode &&
+      slideData.textElements &&
+      slideData.textElements.length > 0;
+
+    let shapesXml = "";
+    if (useEditableText && slideData.textElements) {
+      const scaleX = box.w / Math.max(1 / 72, slideData.widthPt / 72);
+      const scaleY = box.h / Math.max(1 / 72, slideData.heightPt / 72);
+      const xOffsetPt = box.x * 72;
+      const yOffsetPt = box.y * 72;
+
+      shapesXml = slideData.textElements
+        .map((el, tIdx) => {
+          const tx = Math.round((xOffsetPt + el.xPt * scaleX) * emuPerPt);
+          const ty = Math.round((yOffsetPt + el.yPt * scaleY) * emuPerPt);
+          const tw = Math.max(emuPerPt * 12, Math.round(el.wPt * scaleX * emuPerPt));
+          const th = Math.max(emuPerPt * 12, Math.round(el.hPt * scaleY * emuPerPt));
+          const szVal = Math.max(800, Math.min(6000, Math.round(el.fontSizePt * 100)));
+          const boldAttr = el.bold ? ' b="1"' : "";
+          return `<p:sp><p:nvSpPr><p:cNvPr id="${tIdx + 2}" name="TextBox ${tIdx + 1}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${tx}" y="${ty}"/><a:ext cx="${tw}" cy="${th}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="${szVal}"${boldAttr}><a:solidFill><a:srgbClr val="0F172A"/></a:solidFill></a:rPr><a:t>${escapeXml(el.text)}</a:t></a:r></a:p></p:txBody></p:sp>`;
+        })
+        .join("");
+    }
+
+    const hasNotes =
+      includeNotes &&
+      slideData.textElements &&
+      slideData.textElements.length > 0;
+
     // PNGs are already zlib-compressed; STORE avoids wasted re-deflate CPU on large decks
-    zip.file(`ppt/media/image${slideNum}.png`, pngBytes, {
-      compression: "STORE",
-    });
+    if (!useEditableText) {
+      zip.file(`ppt/media/image${slideNum}.png`, pngBytes, {
+        compression: "STORE",
+      });
+    }
+
+    const picRel = useEditableText
+      ? ""
+      : `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${slideNum}.png"/>`;
+    const notesRel = hasNotes
+      ? `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide${slideNum}.xml"/>`
+      : "";
+
     zip.file(
       `ppt/slides/_rels/slide${slideNum}.xml.rels`,
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${slideNum}.png"/></Relationships>`
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>${picRel}${notesRel}</Relationships>`
     );
+
+    const picXml = useEditableText
+      ? ""
+      : `<p:pic><p:nvPicPr><p:cNvPr id="2" name="Slide ${slideNum}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${xEmu}" y="${yEmu}"/><a:ext cx="${wEmu}" cy="${hEmu}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+
     zip.file(
       `ppt/slides/slide${slideNum}.xml`,
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:pic><p:nvPicPr><p:cNvPr id="2" name="Slide ${slideNum}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${xEmu}" y="${yEmu}"/><a:ext cx="${wEmu}" cy="${hEmu}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree></p:cSld></p:sld>`
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${picXml}${shapesXml}</p:spTree></p:cSld></p:sld>`
     );
+
+    if (hasNotes && slideData.textElements) {
+      const notesParagraphs = slideData.textElements
+        .map(
+          (el) =>
+            `<a:p><a:r><a:t>${escapeXml(el.text)}</a:t></a:r></a:p>`
+        )
+        .join("");
+      zip.file(
+        `ppt/notesSlides/_rels/notesSlide${slideNum}.xml.rels`,
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="../slides/slide${slideNum}.xml"/></Relationships>`
+      );
+      zip.file(
+        `ppt/notesSlides/notesSlide${slideNum}.xml`,
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:notes xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id="2" name="Notes Placeholder"/><p:cNvSpPr/><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>${notesParagraphs}</p:txBody></p:sp></p:spTree></p:cSld></p:notes>`
+      );
+    }
   }
 
   const pptxBytes = await zip.generateAsync({

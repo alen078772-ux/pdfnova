@@ -1,8 +1,10 @@
 import {
   PDF_TO_EXCEL_LIMITATIONS,
   XLSX_MIME_TYPE,
+  buildCsvFromRows,
   buildXlsxZipBytes,
   extractPdfToExcelData,
+  parseSafeNumericValue,
   sanitizeWorksheetName,
   type PdfToExcelExtractionData,
   type PdfToExcelOptions,
@@ -20,7 +22,9 @@ import type { ProcessingResult } from "@/types/file-tool";
 export {
   PDF_TO_EXCEL_LIMITATIONS,
   XLSX_MIME_TYPE,
+  buildCsvFromRows,
   extractPdfToExcelData,
+  parseSafeNumericValue,
   type PdfToExcelExtractionData,
   type PdfToExcelOptions,
   type PdfToExcelProgressUpdate,
@@ -141,6 +145,8 @@ export async function buildSheetJsWorkbookBytes(
       name: sheet.name,
       rows: sheet.rows.map((r) => [...r]),
       isTableSheet: sheet.isTableSheet,
+      freezeHeaderRow: sheet.isTableSheet,
+      enableAutoFilter: sheet.isTableSheet,
     })),
     { detectNumbersSafely: options.detectNumbersSafely }
   );

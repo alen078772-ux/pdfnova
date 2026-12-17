@@ -18,6 +18,13 @@ import type { ProcessingResult } from "@/types/file-tool";
 export const DOCX_MIME_TYPE =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
+export const PDF_TO_WORD_LIMITATIONS: readonly string[] = [
+  "Complex multi-column magazine layouts, floating text boxes, and rotated text are reflowed into linear paragraphs.",
+  "Vector-drawn diagrams, charts, and decorative rules without selectable text are not converted into editable Word shapes.",
+  "Scanned/image-only pages require local Tesseract OCR to extract editable text; otherwise a page placeholder or snapshot is emitted.",
+  "Exact PDF font metrics may be substituted with system Unicode fonts (such as Nirmala UI) in Word.",
+];
+
 export interface PdfTextItem {
   readonly text: string;
   readonly x: number;
@@ -182,52 +189,121 @@ export function groupItemsIntoRows(items: readonly PdfTextItem[]): TextRow[] {
   });
 }
 
+interface PositionedCell {
+  readonly x: number;
+  readonly text: string;
+}
+
 /**
  * Detect whether a row looks like a multi-column table row (large horizontal gaps between items).
  */
-function splitRowIntoTableCells(row: TextRow): string[] | null {
+function splitRowIntoPositionedCells(row: TextRow): PositionedCell[] | null {
   if (row.items.length < 2) return null;
-  const cells: string[] = [];
+  const cells: PositionedCell[] = [];
+  let currentX = row.items[0].x;
   let currentCell = row.items[0].text.trim();
-  let prevEnd = row.items[0].x + Math.max(row.items[0].width, 4);
-  const gapThreshold = Math.max(24, row.avgHeight * 2.2);
+  let prevEnd =
+    row.items[0].x +
+    Math.max(row.items[0].width, row.items[0].text.length * row.avgHeight * 0.45);
+  const gapThreshold = Math.max(22, row.avgHeight * 2.1);
 
   for (let i = 1; i < row.items.length; i += 1) {
     const item = row.items[i];
+    const txt = item.text.trim();
+    if (!txt) continue;
     const gap = item.x - prevEnd;
     if (gap >= gapThreshold) {
-      cells.push(currentCell.trim());
-      currentCell = item.text.trim();
+      if (currentCell.trim()) {
+        cells.push({ x: currentX, text: currentCell.trim() });
+      }
+      currentX = item.x;
+      currentCell = txt;
     } else {
-      currentCell += (gap > 2 ? " " : "") + item.text.trim();
+      currentCell += (gap > Math.max(1.5, row.avgHeight * 0.14) ? " " : "") + txt;
     }
-    prevEnd = Math.max(prevEnd, item.x + Math.max(item.width, 4));
+    prevEnd = Math.max(
+      prevEnd,
+      item.x + Math.max(item.width, txt.length * row.avgHeight * 0.45)
+    );
   }
-  cells.push(currentCell.trim());
-  const nonEmptyCells = cells.filter((c) => c.length > 0);
-  return nonEmptyCells.length >= 2 ? nonEmptyCells : null;
+  if (currentCell.trim()) {
+    cells.push({ x: currentX, text: currentCell.trim() });
+  }
+  return cells.length >= 2 ? cells : null;
+}
+
+function alignDocxTableRows(
+  cluster: readonly (readonly PositionedCell[])[],
+  tolerance = 24
+): string[][] {
+  const allXs = cluster
+    .flat()
+    .map((c) => c.x)
+    .sort((a, b) => a - b);
+  const anchors: number[] = [];
+  for (const x of allXs) {
+    if (!anchors.some((a) => Math.abs(a - x) <= tolerance)) {
+      anchors.push(x);
+    }
+  }
+  anchors.sort((a, b) => a - b);
+
+  return cluster.map((row) => {
+    const aligned = Array.from({ length: anchors.length }, () => "");
+    for (const cell of row) {
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < anchors.length; i += 1) {
+        const d = Math.abs(anchors[i] - cell.x);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      aligned[bestIdx] = aligned[bestIdx]
+        ? `${aligned[bestIdx]} ${cell.text}`.trim()
+        : cell.text;
+    }
+    return aligned;
+  });
+}
+
+function isListLine(text: string): boolean {
+  return /^(?:[•●▪◦\-*]|\d{1,3}[.)]|\([a-zA-Z0-9]{1,3}\))\s+/.test(
+    text.trim()
+  );
+}
+
+function isBoldRow(row: TextRow): boolean {
+  const nonEmpty = row.items.filter((it) => it.text.trim().length > 0);
+  if (nonEmpty.length === 0) return false;
+  const boldCount = nonEmpty.filter(
+    (it) => it.fontName && /bold|black|heavy|semibold|demi/i.test(it.fontName)
+  ).length;
+  return boldCount >= Math.ceil(nonEmpty.length * 0.6);
 }
 
 function joinRowText(row: TextRow): string {
   let out = "";
   let prevEnd: number | null = null;
+  const spaceGap = Math.max(1.5, row.avgHeight * 0.16);
   for (const item of row.items) {
     const txt = item.text;
     if (!txt) continue;
     if (prevEnd !== null) {
       const gap = item.x - prevEnd;
-      if (gap > 1.5 && !out.endsWith(" ") && !txt.startsWith(" ")) {
+      if (gap > spaceGap && !out.endsWith(" ") && !txt.startsWith(" ")) {
         out += " ";
       }
     }
     out += txt;
-    prevEnd = item.x + Math.max(item.width, txt.length * 4);
+    prevEnd = item.x + Math.max(item.width, txt.length * row.avgHeight * 0.45);
   }
-  return out.replace(/\s+/g, " ").trim();
+  return out.replace(/\s+/g, " ").trim().normalize("NFC");
 }
 
 /**
- * Reconstruct headings, paragraphs, and basic tables from positioned PDF text items.
+ * Reconstruct headings, paragraphs, and column-aligned tables from positioned PDF text items.
  */
 export function reconstructBlocksFromItems(
   items: readonly PdfTextItem[],
@@ -249,7 +325,7 @@ export function reconstructBlocksFromItems(
 
   const blocks: DocxBlock[] = [];
   let paragraphLines: string[] = [];
-  let pendingTableRows: string[][] = [];
+  let pendingTableRows: PositionedCell[][] = [];
 
   const flushParagraph = () => {
     if (paragraphLines.length > 0) {
@@ -263,15 +339,13 @@ export function reconstructBlocksFromItems(
 
   const flushTable = () => {
     if (pendingTableRows.length >= 2) {
-      const maxCols = Math.max(...pendingTableRows.map((r) => r.length));
-      const normalized = pendingTableRows.map((r) => {
-        const padded = [...r];
-        while (padded.length < maxCols) padded.push("");
-        return padded;
-      });
+      const normalized = alignDocxTableRows(
+        pendingTableRows,
+        Math.max(20, medianHeight * 2)
+      );
       blocks.push({ kind: "table", rows: normalized });
     } else if (pendingTableRows.length === 1) {
-      paragraphLines.push(pendingTableRows[0].join("   "));
+      paragraphLines.push(pendingTableRows[0].map((c) => c.text).join("   "));
       flushParagraph();
     }
     pendingTableRows = [];
@@ -279,7 +353,7 @@ export function reconstructBlocksFromItems(
 
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i];
-    const tableCells = reconstructTables ? splitRowIntoTableCells(row) : null;
+    const tableCells = reconstructTables ? splitRowIntoPositionedCells(row) : null;
 
     if (tableCells) {
       flushParagraph();
@@ -292,13 +366,21 @@ export function reconstructBlocksFromItems(
     const lineText = joinRowText(row);
     if (!lineText) continue;
 
-    if (
+    const isLargerHeading =
       detectHeadings &&
       lineText.length <= 90 &&
-      row.avgHeight >= medianHeight * 1.25
-    ) {
+      row.avgHeight >= medianHeight * 1.22;
+    const isBoldHeading =
+      detectHeadings &&
+      lineText.length <= 75 &&
+      !isListLine(lineText) &&
+      isBoldRow(row) &&
+      row.avgHeight >= medianHeight * 1.02 &&
+      (i === 0 || Math.abs(rows[i - 1].y - row.y) > medianHeight * 1.35);
+
+    if (isLargerHeading || isBoldHeading) {
       flushParagraph();
-      const level: 1 | 2 = row.avgHeight >= medianHeight * 1.55 ? 1 : 2;
+      const level: 1 | 2 = row.avgHeight >= medianHeight * 1.5 ? 1 : 2;
       blocks.push({ kind: "heading", level, text: lineText });
       continue;
     }
@@ -306,7 +388,8 @@ export function reconstructBlocksFromItems(
     const prevRow = i > 0 ? rows[i - 1] : null;
     const verticalGap = prevRow ? Math.abs(prevRow.y - row.y) : 0;
     const isParagraphBreak =
-      prevRow !== null && verticalGap > Math.max(16, medianHeight * 1.65);
+      (prevRow !== null && verticalGap > Math.max(15, medianHeight * 1.55)) ||
+      isListLine(lineText);
 
     if (isParagraphBreak) {
       flushParagraph();
@@ -442,11 +525,16 @@ export async function buildDocxZipBytes(
         );
       } else if (block.kind === "table") {
         const trXml = block.rows
-          .map((row) => {
+          .map((row, rIdx) => {
+            const isHeader = rIdx === 0;
+            const shdXml = isHeader
+              ? `<w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"/>`
+              : "";
+            const boldXml = isHeader ? "<w:rPr><w:b/></w:rPr>" : "";
             const tcXml = row
               .map(
                 (cell) =>
-                  `<w:tc><w:tcPr><w:tcBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:left w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:right w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/></w:tcBorders></w:tcPr><w:p><w:r><w:t xml:space="preserve">${escapeXml(cell)}</w:t></w:r></w:p></w:tc>`
+                  `<w:tc><w:tcPr><w:tcBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:left w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:right w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/></w:tcBorders>${shdXml}</w:tcPr><w:p><w:r>${boldXml}<w:t xml:space="preserve">${escapeXml(cell)}</w:t></w:r></w:p></w:tc>`
               )
               .join("");
             return `<w:tr>${tcXml}</w:tr>`;

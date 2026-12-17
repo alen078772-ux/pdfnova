@@ -5,6 +5,7 @@ import {
 } from "@/lib/processors/pdf/ocr-pdf";
 import {
   DOCX_MIME_TYPE,
+  PDF_TO_WORD_LIMITATIONS,
   createBrowserPdfToWordBackend,
   ocrTextToBlocks,
   reconstructBlocksFromItems,
@@ -26,6 +27,7 @@ import {
 
 export {
   DOCX_MIME_TYPE,
+  PDF_TO_WORD_LIMITATIONS,
   type DocxBlock,
   type PdfExtractedImage,
   type PdfPageExtraction,
@@ -110,16 +112,19 @@ export async function buildDocxWithLibrary(
         );
       } else if (block.kind === "table") {
         const tableRows = block.rows.map(
-          (row) =>
+          (row, rIdx) =>
             new TableRow({
+              tableHeader: rIdx === 0,
               children: row.map(
                 (cell) =>
                   new TableCell({
+                    shading: rIdx === 0 ? { fill: "F1F5F9" } : undefined,
                     children: [
                       new Paragraph({
                         children: [
                           new TextRun({
                             text: cell,
+                            bold: rIdx === 0,
                             font: "Nirmala UI",
                           }),
                         ],

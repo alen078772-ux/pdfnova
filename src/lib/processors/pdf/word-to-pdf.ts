@@ -224,7 +224,7 @@ function extractXmlTextRuns(
           runText += "\n";
         }
       } else {
-        runText += decodeHtmlEntities(tok[1] ?? "");
+        runText += decodeHtmlEntities(tok[1] ?? "").normalize("NFC");
       }
     }
 
@@ -250,7 +250,8 @@ function parseBodyParagraph(
   defaultColor: string,
   imageDataMap: ReadonlyMap<string, string>,
   counters: Map<string, number>,
-  numberingFormats: ReadonlyMap<string, "bullet" | "decimal">
+  numberingFormats: ReadonlyMap<string, "bullet" | "decimal">,
+  headingStyleLevels: ReadonlyMap<string, number>
 ): {
   readonly blocks: LayoutBlock[];
   readonly previewHtmlParts: string[];
@@ -277,6 +278,20 @@ function parseBodyParagraph(
   const jcVal = jcMatch ? jcMatch[1].toLowerCase() : "left";
   const align: "left" | "center" | "right" =
     jcVal === "center" || jcVal === "right" ? jcVal : "left";
+
+  const spacingMatch = /<w:spacing\b([^>]*)\/?>/i.exec(pPr);
+  const beforeTwips = spacingMatch
+    ? Number(/\bw:before\s*=\s*["'](\d+)["']/i.exec(spacingMatch[1])?.[1])
+    : NaN;
+  const afterTwips = spacingMatch
+    ? Number(/\bw:after\s*=\s*["'](\d+)["']/i.exec(spacingMatch[1])?.[1])
+    : NaN;
+  const marginTopPt = Number.isFinite(beforeTwips)
+    ? Math.max(0, Math.min(36, Math.round(beforeTwips / 20)))
+    : undefined;
+  const marginBottomPt = Number.isFinite(afterTwips)
+    ? Math.max(2, Math.min(36, Math.round(afterTwips / 20)))
+    : undefined;
 
   const numIdMatch = /<w:numId\b[^>]*w:val\s*=\s*["']([^"']+)["']/i.exec(pPr);
   const numId = numIdMatch ? numIdMatch[1] : null;
@@ -336,19 +351,27 @@ function parseBodyParagraph(
     .join("");
 
   const headingMatch = /^(?:Heading|heading)\s*([1-6])$/.exec(pStyle);
-  if (headingMatch || pStyle === "Title" || pStyle === "Subtitle") {
+  const mappedHeadingLevel = headingStyleLevels.get(pStyle);
+  if (
+    headingMatch ||
+    mappedHeadingLevel !== undefined ||
+    pStyle === "Title" ||
+    pStyle === "Subtitle"
+  ) {
     const level = headingMatch
       ? Number(headingMatch[1])
-      : pStyle === "Title"
-        ? 1
-        : 2;
+      : mappedHeadingLevel !== undefined
+        ? mappedHeadingLevel
+        : pStyle === "Title"
+          ? 1
+          : 2;
     blocks.push({
       type: "heading",
       level,
       spans: spans.map((s) => ({ ...s, bold: true })),
       align,
-      marginTopPt: level <= 2 ? 10 : 8,
-      marginBottomPt: 6,
+      marginTopPt: marginTopPt ?? (level <= 2 ? 10 : 8),
+      marginBottomPt: marginBottomPt ?? 6,
     });
     previewHtmlParts.push(
       `<h${level} style="text-align:${align};">${renderedPreviewSpans}</h${level}>`
@@ -391,7 +414,8 @@ function parseBodyParagraph(
     type: "paragraph",
     spans,
     align,
-    marginBottomPt: 8,
+    marginTopPt,
+    marginBottomPt: marginBottomPt ?? 8,
   });
   previewHtmlParts.push(
     `<p style="text-align:${align};">${renderedPreviewSpans}</p>`
@@ -540,22 +564,67 @@ export async function validateAndParseDocxBytes(
     }
   }
 
-  // Extract optional header and footer plain text
+  // Parse word/styles.xml for custom heading styles (outlineLvl / basedOn)
+  const headingStyleLevels = new Map<string, number>();
+  const stylesEntry = zip.file("word/styles.xml");
+  if (stylesEntry) {
+    const stylesBytes = await readZipEntrySafe(
+      stylesEntry,
+      getCompressedSize(stylesEntry),
+      tracker
+    );
+    const stylesXml = new TextDecoder("utf-8").decode(stylesBytes);
+    const styleRegex =
+      /<w:style\b([^>]*)>([\s\S]*?)<\/w:style\s*>/gi;
+    let sm: RegExpExecArray | null;
+    while ((sm = styleRegex.exec(stylesXml)) !== null) {
+      const styleIdMatch = /\bw:styleId\s*=\s*["']([^"']+)["']/i.exec(sm[1]);
+      if (!styleIdMatch) continue;
+      const styleId = styleIdMatch[1];
+      const outlineMatch =
+        /<w:outlineLvl\b[^>]*w:val\s*=\s*["'](\d+)["']/i.exec(sm[2]);
+      if (outlineMatch) {
+        const lvl = Number(outlineMatch[1]) + 1;
+        if (lvl >= 1 && lvl <= 6) {
+          headingStyleLevels.set(styleId, lvl);
+        }
+      }
+    }
+  }
+
+  // Extract optional header and footer plain text across all header/footer parts
   const extractHeaderOrFooterText = async (
     pattern: RegExp
   ): Promise<string> => {
-    const matches = zip.file(pattern);
-    if (matches.length === 0) return "";
-    const bytes = await readZipEntrySafe(
-      matches[0],
-      getCompressedSize(matches[0]),
-      tracker
-    );
-    const xml = new TextDecoder("utf-8").decode(bytes);
-    const texts = [...xml.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t\s*>/gi)].map(
-      (m) => decodeHtmlEntities(m[1])
-    );
-    return texts.join(" ").replace(/\s+/g, " ").trim();
+    const matches = zip
+      .file(pattern)
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    for (const fileEntry of matches) {
+      const bytes = await readZipEntrySafe(
+        fileEntry,
+        getCompressedSize(fileEntry),
+        tracker
+      );
+      const xml = new TextDecoder("utf-8").decode(bytes);
+      const cleanedXml = xml.replace(
+        /<w:instrText\b[^>]*>[\s\S]*?<\/w:instrText\s*>/gi,
+        ""
+      );
+      const paraTexts: string[] = [];
+      for (const pm of cleanedXml.matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p\s*>/gi)) {
+        const runsText = [
+          ...pm[1].matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t\s*>/gi),
+        ]
+          .map((m) => decodeHtmlEntities(m[1]))
+          .join("")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (runsText) paraTexts.push(runsText);
+      }
+      const joined = paraTexts.join(" | ").trim().normalize("NFC");
+      if (joined) return joined;
+    }
+    return "";
   };
 
   const extractedHeaderText = await extractHeaderOrFooterText(
@@ -605,13 +674,32 @@ export async function validateAndParseDocxBytes(
         const cells: string[] = [];
         let tcMatch: RegExpExecArray | null;
         while ((tcMatch = tcRegex.exec(trMatch[1])) !== null) {
-          const cellTexts = [
-            ...tcMatch[1].matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t\s*>/gi),
-          ].map((m) => decodeHtmlEntities(m[1]));
-          cells.push(cellTexts.join(" ").replace(/\s+/g, " ").trim());
+          const tcParaTexts: string[] = [];
+          for (const pm of tcMatch[1].matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p\s*>/gi)) {
+            const pText = [
+              ...pm[1].matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t\s*>/gi),
+            ]
+              .map((m) => decodeHtmlEntities(m[1]))
+              .join("")
+              .replace(/\s+/g, " ")
+              .trim();
+            if (pText) tcParaTexts.push(pText);
+          }
+          const cellText = (
+            tcParaTexts.length > 0
+              ? tcParaTexts.join(" ")
+              : [...tcMatch[1].matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t\s*>/gi)]
+                  .map((m) => decodeHtmlEntities(m[1]))
+                  .join("")
+          )
+            .replace(/\s+/g, " ")
+            .trim()
+            .normalize("NFC");
+          cells.push(cellText);
         }
         if (cells.length > 0) {
-          const isHeaderRow = rowIdx === 0;
+          const isHeaderRow =
+            rowIdx === 0 || /<w:tblHeader\b/i.test(trMatch[1]);
           blocks.push({
             type: "table-row",
             cells,
@@ -638,7 +726,8 @@ export async function validateAndParseDocxBytes(
         defaultTextColor,
         imageDataMap,
         listCounters,
-        numberingFormats
+        numberingFormats,
+        headingStyleLevels
       );
       blocks.push(...parsedP.blocks);
       previewParts.push(...parsedP.previewHtmlParts);

@@ -168,24 +168,64 @@ export function isFormulaInjectionRisk(value: string): boolean {
 }
 
 /**
+ * Parse a cell string into a safe numeric string for Excel `<c t="n"><v>...</v></c>`,
+ * supporting negative numbers and comma-grouped thousands while preserving leading zeros,
+ * dates, and rejecting formula-injection payloads.
+ */
+export function parseSafeNumericValue(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  // Reject formula-injection prefixes except a pure negative number like "-123.45"
+  if (/^[\t\r\n ]*[=+@]/.test(trimmed)) {
+    return null;
+  }
+  // Preserve leading zeros like "00123" or "-00123" as text
+  if (/^-?0\d+/.test(trimmed)) {
+    return null;
+  }
+  // Match plain numbers or properly comma-grouped numbers (e.g. 1,234.56 or -1,234)
+  const plainMatch = /^-?\d{1,12}(\.\d{1,6})?$/.test(trimmed);
+  const commaMatch = /^-?\d{1,3}(,\d{3})+(\.\d{1,6})?$/.test(trimmed);
+  if (!plainMatch && !commaMatch) {
+    return null;
+  }
+  const normalized = commaMatch ? trimmed.replace(/,/g, "") : trimmed;
+  const num = Number(normalized);
+  return Number.isFinite(num) ? normalized : null;
+}
+
+/**
  * Determine if a cell string can be safely stored as an Excel numeric value without corrupting
  * leading zeros, IDs, dates, or formulas.
  */
 export function isSafeNumericCell(value: string): boolean {
-  const trimmed = value.trim();
-  if (!trimmed || isFormulaInjectionRisk(trimmed)) {
-    return false;
-  }
-  // Preserve leading zeros like "00123" or "07" as text
-  if (/^0\d+/.test(trimmed)) {
-    return false;
-  }
-  // Only allow clean unsigned/decimal numbers within JS safe integer/precision range (<= 15 digits)
-  if (!/^\d{1,12}(\.\d{1,6})?$/.test(trimmed)) {
-    return false;
-  }
-  const num = Number(trimmed);
-  return Number.isFinite(num);
+  return parseSafeNumericValue(value) !== null;
+}
+
+/**
+ * Build an RFC 4180-compliant CSV string from worksheet rows with formula-injection neutralization.
+ */
+export function buildCsvFromRows(
+  rows: readonly (readonly string[])[],
+  includeUtf8Bom = true
+): string {
+  const lines = rows.map((row) =>
+    row
+      .map((cell) => {
+        const raw = (cell ?? "").normalize("NFC");
+        const safe =
+          isFormulaInjectionRisk(raw) && parseSafeNumericValue(raw) === null
+            ? `'${raw}`
+            : raw;
+        if (/[",\r\n]/.test(safe)) {
+          return `"${safe.replace(/"/g, '""')}"`;
+        }
+        return safe;
+      })
+      .join(",")
+  );
+  const csv = lines.join("\r\n");
+  return includeUtf8Bom ? `\uFEFF${csv}` : csv;
 }
 
 function splitRowIntoPositionedSegments(
@@ -224,7 +264,8 @@ function splitRowIntoPositionedSegments(
 }
 
 function alignTableClusterRows(
-  cluster: readonly (readonly PositionedRowCell[])[]
+  cluster: readonly (readonly PositionedRowCell[])[],
+  tolerance = 22
 ): string[][] {
   // Build column x-anchors by clustering x-positions across all rows in the table
   const allXs = cluster
@@ -233,7 +274,7 @@ function alignTableClusterRows(
     .sort((a, b) => a - b);
   const anchors: number[] = [];
   for (const x of allXs) {
-    const matchIdx = anchors.findIndex((a) => Math.abs(a - x) <= 26);
+    const matchIdx = anchors.findIndex((a) => Math.abs(a - x) <= tolerance);
     if (matchIdx === -1) {
       anchors.push(x);
     }
@@ -252,12 +293,31 @@ function alignTableClusterRows(
           bestIdx = i;
         }
       }
+      const normalizedText = cell.text.normalize("NFC");
       aligned[bestIdx] = aligned[bestIdx]
-        ? `${aligned[bestIdx]} ${cell.text}`.trim()
-        : cell.text;
+        ? `${aligned[bestIdx]} ${normalizedText}`.trim()
+        : normalizedText;
     }
     return aligned;
   });
+}
+
+function areRowSegmentsCompatible(
+  prevSegments: readonly PositionedRowCell[],
+  currSegments: readonly PositionedRowCell[],
+  tolerance: number
+): boolean {
+  // If column counts differ dramatically and X-anchors don't overlap, treat as separate tables
+  if (
+    Math.abs(prevSegments.length - currSegments.length) >= 3 &&
+    Math.min(prevSegments.length, currSegments.length) <= 2
+  ) {
+    return false;
+  }
+  const matched = currSegments.filter((c) =>
+    prevSegments.some((p) => Math.abs(p.x - c.x) <= tolerance * 1.5)
+  ).length;
+  return matched >= 1;
 }
 
 /**
@@ -278,11 +338,14 @@ export function detectTablesAndTextOnPage(
   const tables: DetectedPdfTable[] = [];
   const plainLines: PlainTextFallbackLine[] = [];
   let activeCluster: PositionedRowCell[][] = [];
+  let activePrevY: number | null = null;
+  let activeAvgHeight = 11;
   let tableCounter = 0;
 
   const flushCluster = () => {
     if (activeCluster.length >= 2) {
-      const alignedRows = alignTableClusterRows(activeCluster);
+      const tolerance = Math.max(14, Math.min(28, activeAvgHeight * 2.1));
+      const alignedRows = alignTableClusterRows(activeCluster, tolerance);
       const colCount = alignedRows[0]?.length ?? 0;
       if (colCount >= 2) {
         tableCounter += 1;
@@ -315,10 +378,31 @@ export function detectTablesAndTextOnPage(
     const row = rows[i];
     const segments = splitRowIntoPositionedSegments(row.items, row.avgHeight);
     if (segments.length >= 2) {
+      const tolerance = Math.max(14, Math.min(28, row.avgHeight * 2.1));
+      const largeVerticalGap =
+        activePrevY !== null &&
+        Math.abs(activePrevY - row.y) > Math.max(38, row.avgHeight * 3.4);
+      const incompatible =
+        activeCluster.length > 0 &&
+        !areRowSegmentsCompatible(
+          activeCluster[activeCluster.length - 1],
+          segments,
+          tolerance
+        );
+      if (activeCluster.length > 0 && (largeVerticalGap || incompatible)) {
+        flushCluster();
+      }
       activeCluster.push(segments);
+      activePrevY = row.y;
+      activeAvgHeight = row.avgHeight;
     } else {
       flushCluster();
-      const singleText = segments.map((s) => s.text).join(" ").trim();
+      activePrevY = null;
+      const singleText = segments
+        .map((s) => s.text)
+        .join(" ")
+        .trim()
+        .normalize("NFC");
       if (singleText) {
         plainLines.push({ pageNumber, text: singleText });
       }
@@ -501,12 +585,12 @@ export async function buildXlsxZipBytes(
             const cellStr = rawCell ?? "";
 
             // Always store formula-risk prefixes (=, +, -, @) and leading zeros as literal inline strings
-            if (
-              options.detectNumbersSafely &&
-              rIdx > 0 &&
-              isSafeNumericCell(cellStr)
-            ) {
-              return `<c r="${cellRef}" s="${styleIdx}" t="n"><v>${cellStr.trim()}</v></c>`;
+            const numericVal =
+              options.detectNumbersSafely && rIdx > 0
+                ? parseSafeNumericValue(cellStr)
+                : null;
+            if (numericVal !== null) {
+              return `<c r="${cellRef}" s="${styleIdx}" t="n"><v>${numericVal}</v></c>`;
             }
 
             return `<c r="${cellRef}" s="${styleIdx}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(cellStr)}</t></is></c>`;

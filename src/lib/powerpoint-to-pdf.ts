@@ -78,6 +78,7 @@ export interface ParsedPptxSlide {
   readonly widthPt: number;
   readonly heightPt: number;
   readonly backgroundColor: string;
+  readonly backgroundImageDataUrl?: string;
   readonly elements: readonly PptxSlideElement[];
 }
 
@@ -199,23 +200,104 @@ function parseXfrmBoxPt(
   };
 }
 
-function extractSolidColor(xmlFragment: string): string | undefined {
-  const solidMatch = /<a:solidFill\b[^>]*>([\s\S]*?)<\/a:solidFill\s*>/i.exec(
-    xmlFragment
-  );
-  if (!solidMatch) return undefined;
+const DEFAULT_THEME_COLORS: Record<string, string> = {
+  dk1: "#000000",
+  lt1: "#ffffff",
+  tx1: "#0f172a",
+  bg1: "#ffffff",
+  dk2: "#1f497d",
+  lt2: "#eeece1",
+  tx2: "#1e293b",
+  bg2: "#f8fafc",
+  accent1: "#4f81bd",
+  accent2: "#c0504d",
+  accent3: "#9bbb59",
+  accent4: "#8064a2",
+  accent5: "#4bacc6",
+  accent6: "#f79646",
+};
+
+function parseThemeColors(themeXml: string): Record<string, string> {
+  const map: Record<string, string> = { ...DEFAULT_THEME_COLORS };
+  const tags = [
+    "dk1",
+    "lt1",
+    "dk2",
+    "lt2",
+    "accent1",
+    "accent2",
+    "accent3",
+    "accent4",
+    "accent5",
+    "accent6",
+  ];
+  for (const tag of tags) {
+    const m = new RegExp(`<a:${tag}\\b[^>]*>([\\s\\S]*?)<\\/a:${tag}\\s*>`, "i").exec(
+      themeXml
+    );
+    if (!m) continue;
+    const srgb = /<a:srgbClr\b[^>]*val\s*=\s*["']([0-9a-fA-F]{6})["']/i.exec(m[1]);
+    const sys = /<a:sysClr\b[^>]*lastClr\s*=\s*["']([0-9a-fA-F]{6})["']/i.exec(m[1]);
+    const hex = srgb?.[1] ?? sys?.[1];
+    if (hex) {
+      map[tag] = normalizeHexColor(`#${hex}`, map[tag]);
+    }
+  }
+  map.tx1 = map.dk1;
+  map.bg1 = map.lt1;
+  map.tx2 = map.dk2;
+  map.bg2 = map.lt2;
+  return map;
+}
+
+function extractColorFromFragment(
+  xmlFragment: string,
+  themeColors: Record<string, string> = DEFAULT_THEME_COLORS
+): string | undefined {
   const srgb = /<a:srgbClr\b[^>]*val\s*=\s*["']([0-9a-fA-F]{6})["']/i.exec(
-    solidMatch[1]
+    xmlFragment
   );
   if (srgb) {
     return normalizeHexColor(`#${srgb[1]}`, "#0f172a");
   }
+  const scheme = /<a:schemeClr\b[^>]*val\s*=\s*["']([^"']+)["']/i.exec(
+    xmlFragment
+  );
+  if (scheme) {
+    const key = scheme[1].toLowerCase();
+    if (themeColors[key]) return themeColors[key];
+  }
   return undefined;
 }
 
-function parseTextBodyParagraphs(txBodyXml: string): PptxParagraph[] {
+function extractSolidColor(
+  xmlFragment: string,
+  themeColors: Record<string, string> = DEFAULT_THEME_COLORS
+): string | undefined {
+  const solidMatch = /<a:solidFill\b[^>]*>([\s\S]*?)<\/a:solidFill\s*>/i.exec(
+    xmlFragment
+  );
+  if (solidMatch) {
+    return extractColorFromFragment(solidMatch[1], themeColors);
+  }
+  const gradMatch = /<a:gradFill\b[^>]*>([\s\S]*?)<\/a:gradFill\s*>/i.exec(
+    xmlFragment
+  );
+  if (gradMatch) {
+    return extractColorFromFragment(gradMatch[1], themeColors);
+  }
+  return undefined;
+}
+
+function parseTextBodyParagraphs(
+  txBodyXml: string,
+  themeColors: Record<string, string> = DEFAULT_THEME_COLORS,
+  defaults: { readonly fontSizePt?: number; readonly bold?: boolean } = {}
+): PptxParagraph[] {
   const paragraphs: PptxParagraph[] = [];
   let autoNum = 0;
+  const defaultFontSizePt = defaults.fontSizePt ?? 16;
+  const defaultBold = defaults.bold ?? false;
 
   for (const pm of txBodyXml.matchAll(/<a:p\b[^>]*>([\s\S]*?)<\/a:p\s*>/gi)) {
     const pXml = pm[1];
@@ -240,15 +322,30 @@ function parseTextBodyParagraphs(txBodyXml: string): PptxParagraph[] {
     }
 
     const runs: PptxTextRun[] = [];
-    for (const rm of pXml.matchAll(/<a:r\b[^>]*>([\s\S]*?)<\/a:r\s*>/gi)) {
-      const rXml = rm[1];
+    const tokenRegex =
+      /<a:r\b[^>]*>([\s\S]*?)<\/a:r\s*>|<a:fld\b[^>]*>([\s\S]*?)<\/a:fld\s*>|<a:br\b[^>]*\/?>/gi;
+    let tok: RegExpExecArray | null;
+    while ((tok = tokenRegex.exec(pXml)) !== null) {
+      if (tok[0].toLowerCase().startsWith("<a:br")) {
+        runs.push({
+          text: "\n",
+          bold: defaultBold,
+          italic: false,
+          underline: false,
+          fontSizePt: defaultFontSizePt,
+          color: themeColors.tx1 ?? "#0f172a",
+        });
+        continue;
+      }
+      const rXml = tok[1] ?? tok[2] ?? "";
       const rPrMatch = /<a:rPr\b([^>]*)(?:\/>|>([\s\S]*?)<\/a:rPr\s*>)/i.exec(
         rXml
       );
       const rPrAttrs = rPrMatch?.[1] ?? "";
       const rPrInner = rPrMatch?.[2] ?? "";
 
-      const bold = getAttr(rPrAttrs, "b") === "1";
+      const bAttr = getAttr(rPrAttrs, "b");
+      const bold = bAttr !== undefined ? bAttr === "1" : defaultBold;
       const italic = getAttr(rPrAttrs, "i") === "1";
       const uAttr = getAttr(rPrAttrs, "u");
       const underline = Boolean(uAttr && uAttr.toLowerCase() !== "none");
@@ -256,12 +353,15 @@ function parseTextBodyParagraphs(txBodyXml: string): PptxParagraph[] {
       const fontSizePt =
         Number.isFinite(szRaw) && szRaw > 0
           ? Math.max(8, Math.min(72, szRaw / 100))
-          : 16;
-      const color = extractSolidColor(rPrInner) ?? "#0f172a";
+          : defaultFontSizePt;
+      const color =
+        extractSolidColor(rPrInner, themeColors) ??
+        themeColors.tx1 ??
+        "#0f172a";
 
       const tMatch = /<a:t\b[^>]*>([\s\S]*?)<\/a:t\s*>/i.exec(rXml);
       if (tMatch) {
-        const text = decodeHtmlEntities(tMatch[1]);
+        const text = decodeHtmlEntities(tMatch[1]).normalize("NFC");
         if (text.length > 0) {
           runs.push({
             text,
@@ -360,6 +460,16 @@ export async function validateAndParsePptxBytes(
   const presXml = new TextDecoder("utf-8").decode(
     await readZipEntrySafe(presEntry, tracker)
   );
+
+  // Parse theme colors from ppt/theme/theme1.xml if present
+  const themeEntry = zip.file("ppt/theme/theme1.xml");
+  const themeColors = themeEntry
+    ? parseThemeColors(
+        new TextDecoder("utf-8").decode(
+          await readZipEntrySafe(themeEntry, tracker)
+        )
+      )
+    : { ...DEFAULT_THEME_COLORS };
 
   // Slide size in EMUs (default 16:9 widescreen 9144000 x 5143500 -> 720 x 405 pt)
   const sldSzMatch = /<p:sldSz\b([^>]*)\/?>/i.exec(presXml);
@@ -472,7 +582,15 @@ export async function validateAndParsePptxBytes(
 
     const bgMatch = /<p:bg\b[^>]*>([\s\S]*?)<\/p:bg\s*>/i.exec(slideXml);
     const backgroundColor =
-      (bgMatch ? extractSolidColor(bgMatch[1]) : undefined) ?? "#ffffff";
+      (bgMatch ? extractSolidColor(bgMatch[1], themeColors) : undefined) ??
+      themeColors.bg1 ??
+      "#ffffff";
+    const bgBlipMatch = bgMatch
+      ? /<a:blip\b[^>]*r:embed\s*=\s*["']([^"']+)["']/i.exec(bgMatch[1])
+      : null;
+    const backgroundImageDataUrl = bgBlipMatch
+      ? slideMediaMap.get(bgBlipMatch[1])
+      : undefined;
 
     const elements: PptxSlideElement[] = [];
 
@@ -497,15 +615,31 @@ export async function validateAndParsePptxBytes(
           slideHeightPt * 0.25
         );
         const fillColor = extractSolidColor(
-          spPr.replace(/<a:ln\b[\s\S]*?<\/a:ln\s*>/gi, "")
+          spPr.replace(/<a:ln\b[\s\S]*?<\/a:ln\s*>/gi, ""),
+          themeColors
         );
         const lnMatch = /<a:ln\b[^>]*>([\s\S]*?)<\/a:ln\s*>/i.exec(spPr);
-        const strokeColor = lnMatch ? extractSolidColor(lnMatch[1]) : undefined;
+        const strokeColor = lnMatch
+          ? extractSolidColor(lnMatch[1], themeColors)
+          : undefined;
+
+        const phMatch = /<p:ph\b([^>]*)\/?>/i.exec(spXml);
+        const phType = phMatch
+          ? getAttr(phMatch[1], "type")?.toLowerCase()
+          : undefined;
+        const placeholderDefaults =
+          phType === "title" || phType === "ctrtitle"
+            ? { fontSizePt: 32, bold: true }
+            : phType === "subtitle"
+              ? { fontSizePt: 20, bold: false }
+              : {};
 
         const txMatch = /<p:txBody\b[^>]*>([\s\S]*?)<\/p:txBody\s*>/i.exec(
           spXml
         );
-        const paragraphs = txMatch ? parseTextBodyParagraphs(txMatch[1]) : [];
+        const paragraphs = txMatch
+          ? parseTextBodyParagraphs(txMatch[1], themeColors, placeholderDefaults)
+          : [];
 
         if (paragraphs.length > 0 || fillColor || strokeColor) {
           elements.push({
@@ -564,13 +698,13 @@ export async function validateAndParsePptxBytes(
               const tcPrMatch =
                 /<a:tcPr\b[^>]*>([\s\S]*?)<\/a:tcPr\s*>/i.exec(tcXml);
               const fillColor = tcPrMatch
-                ? extractSolidColor(tcPrMatch[1])
+                ? extractSolidColor(tcPrMatch[1], themeColors)
                 : undefined;
               const cellTexts = [
                 ...tcXml.matchAll(/<a:t\b[^>]*>([\s\S]*?)<\/a:t\s*>/gi),
               ].map((m) => decodeHtmlEntities(m[1]));
               cells.push({
-                text: cellTexts.join(" ").replace(/\s+/g, " ").trim(),
+                text: cellTexts.join("").replace(/\s+/g, " ").trim().normalize("NFC"),
                 fillColor,
               });
             }
@@ -594,6 +728,7 @@ export async function validateAndParsePptxBytes(
       widthPt: slideWidthPt,
       heightPt: slideHeightPt,
       backgroundColor,
+      backgroundImageDataUrl,
       elements,
     });
   }
@@ -668,6 +803,12 @@ export function createBrowserCanvasPptxBackend(): PptxRenderBackend {
         ctx.scale(dpiScale, dpiScale);
         ctx.fillStyle = slide.backgroundColor;
         ctx.fillRect(0, 0, slide.widthPt, slide.heightPt);
+        if (slide.backgroundImageDataUrl) {
+          const bgImg = await loadImage(slide.backgroundImageDataUrl);
+          if (bgImg && bgImg.naturalWidth > 0) {
+            ctx.drawImage(bgImg, 0, 0, slide.widthPt, slide.heightPt);
+          }
+        }
 
         for (const el of slide.elements) {
           if (el.kind === "image") {
