@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AppWindow, CheckCircle2, Info, Laptop, ShieldCheck } from "lucide-react";
 import { siteConfig } from "@/config/site";
-import { buildPageMetadata } from "@/lib/seo";
+import {
+  buildPageMetadata,
+  buildSoftwareApplicationSchema,
+  buildStaticPageBreadcrumb,
+  serializeJsonLd,
+} from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
   title: `Software & Web App Info — ${siteConfig.name}`,
@@ -17,8 +22,31 @@ const pwaSteps = [
 ] as const;
 
 export default function SoftwarePage() {
+  const breadcrumbSchema = buildStaticPageBreadcrumb(
+    "Software Center",
+    "/software"
+  );
+  const softwareAppSchema = buildSoftwareApplicationSchema({
+    name: `${siteConfig.name} Web App`,
+    description: `Installable Progressive Web App (PWA) for client-side PDF, image, and document processing in ${siteConfig.name}.`,
+    url: `${siteConfig.url}/software`,
+    featureList: [
+      "Installable PWA for desktop and mobile browsers",
+      "Offline-ready static app shell",
+      "100% client-side file processing",
+    ],
+  });
+
   return (
     <div className="container-app space-y-8 py-10 sm:py-16">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbSchema) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(softwareAppSchema) }}
+      />
       <div className="mx-auto max-w-3xl space-y-3">
         <span className="text-label inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-primary">
           <AppWindow className="h-3.5 w-3.5" aria-hidden="true" />

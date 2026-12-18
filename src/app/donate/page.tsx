@@ -3,7 +3,11 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { DonationPanel } from "@/components/donation/DonationPanel";
 import { siteConfig } from "@/config/site";
-import { buildPageMetadata } from "@/lib/seo";
+import {
+  buildPageMetadata,
+  buildStaticPageBreadcrumb,
+  serializeJsonLd,
+} from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
   title: `Support ${siteConfig.name} — Voluntary UPI Donation`,
@@ -12,8 +16,14 @@ export const metadata: Metadata = buildPageMetadata({
 });
 
 export default function DonatePage() {
+  const breadcrumbSchema = buildStaticPageBreadcrumb("Support", "/donate");
+
   return (
     <div className="container-app py-10 sm:py-16">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbSchema) }}
+      />
       <div className="mx-auto max-w-3xl space-y-6">
         <Link
           href="/"

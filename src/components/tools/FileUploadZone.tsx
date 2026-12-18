@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   AlertCircle,
   File as FileIcon,
@@ -41,8 +41,16 @@ export function FileUploadZone({
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const dragDepthRef = useRef(0);
+  const prevFilesLengthRef = useRef(files.length);
   const [isDragging, setIsDragging] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (prevFilesLengthRef.current > 0 && files.length === 0) {
+      setErrorMessage(null);
+    }
+    prevFilesLengthRef.current = files.length;
+  }, [files.length]);
 
   const isBusy = disabled || isLoading;
 

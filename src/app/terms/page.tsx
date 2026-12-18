@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, FileText } from "lucide-react";
 import { siteConfig } from "@/config/site";
-import { buildPageMetadata } from "@/lib/seo";
+import {
+  buildPageMetadata,
+  buildStaticPageBreadcrumb,
+  serializeJsonLd,
+} from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
   title: `Terms of Service | ${siteConfig.name}`,
@@ -38,8 +42,17 @@ const termsSections = [
 ] as const;
 
 export default function TermsPage() {
+  const breadcrumbSchema = buildStaticPageBreadcrumb(
+    "Terms of Service",
+    "/terms"
+  );
+
   return (
     <div className="container-app py-10 sm:py-16">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbSchema) }}
+      />
       <article className="mx-auto max-w-3xl space-y-8">
         <div className="space-y-4">
           <Link

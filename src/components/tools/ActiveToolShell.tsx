@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { Loader2, Play, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Loader2, Play, RotateCcw, XCircle } from "lucide-react";
 import { DownloadButton } from "@/components/tools/DownloadButton";
 import { FileUploadZone } from "@/components/tools/FileUploadZone";
 import { ProcessingStatus } from "@/components/tools/ProcessingStatus";
@@ -49,9 +49,14 @@ export function ActiveToolShell({
     undefined
   );
   const [result, setResult] = useState<ProcessingResult | null>(null);
+  const runIdRef = useRef(0);
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
+      runIdRef.current += 1;
       setSelectedFiles([]);
       setResult(null);
     };
@@ -77,17 +82,33 @@ export function ActiveToolShell({
     setStatusMessage(undefined);
   };
 
+  const handleCancel = () => {
+    if (!isProcessing) {
+      return;
+    }
+    runIdRef.current += 1;
+    setResult(null);
+    setProcessingState("idle");
+    setStatusMessage(
+      "Processing cancelled. You can adjust options or try again."
+    );
+  };
+
   const handleRun = async () => {
     if (isProcessing || !hasEnoughFiles || disabled) {
       return;
     }
 
+    const currentRunId = ++runIdRef.current;
     setResult(null);
     setProcessingState("processing");
     setStatusMessage(`Processing ${toolName} locally in your browser...`);
 
     try {
       const output = await onProcess(selectedFiles.map((item) => item.file));
+      if (!isMountedRef.current || runIdRef.current !== currentRunId) {
+        return;
+      }
       if (!(output.blob instanceof Blob) || output.blob.size === 0) {
         throw new Error("Processing did not produce a valid output file.");
       }
@@ -97,6 +118,9 @@ export function ActiveToolShell({
         `Ready: ${output.filename} (${formatFileSize(output.blob.size)})`
       );
     } catch (error) {
+      if (!isMountedRef.current || runIdRef.current !== currentRunId) {
+        return;
+      }
       setResult(null);
       setProcessingState("error");
       setStatusMessage(
@@ -138,6 +162,17 @@ export function ActiveToolShell({
           )}
           <span>{isProcessing ? "Processing..." : actionLabel}</span>
         </button>
+
+        {isProcessing ? (
+          <button
+            type="button"
+            onClick={handleCancel}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <XCircle className="h-4 w-4" aria-hidden="true" />
+            <span>Cancel</span>
+          </button>
+        ) : null}
 
         {selectedFiles.length > 0 || result ? (
           <button

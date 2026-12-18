@@ -136,6 +136,37 @@ export function buildWebApplicationSchema({
   };
 }
 
+export function buildSoftwareApplicationSchema({
+  name,
+  description,
+  url,
+  featureList,
+}: WebApplicationSchemaOptions) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name,
+    description,
+    url,
+    applicationCategory: "UtilitiesApplication",
+    operatingSystem: "Any (Web Browser)",
+    isAccessibleForFree: true,
+    ...(featureList && featureList.length > 0 ? { featureList } : {}),
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "USD",
+    },
+  };
+}
+
+export function buildStaticPageBreadcrumb(name: string, path: string) {
+  return buildBreadcrumbSchema([
+    { name: "Home", url: siteConfig.url },
+    { name, url: `${siteConfig.url}${path}` },
+  ]);
+}
+
 export function buildFaqSchema(faqs: readonly ToolFaqItem[]) {
   if (faqs.length === 0) {
     return null;

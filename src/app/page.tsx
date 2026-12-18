@@ -6,6 +6,7 @@ import { ToolCard } from "@/components/home/ToolCard";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { siteConfig } from "@/config/site";
 import { getPopularTools, getToolsByCategory, tools } from "@/config/tools";
+import { buildSoftwareApplicationSchema, serializeJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: `${siteConfig.name} — ${siteConfig.tagline}`,
@@ -75,8 +76,25 @@ export default function Home() {
   const imageTools = getToolsByCategory("image");
   const smartTools = getToolsByCategory("smart");
 
+  const softwareAppSchema = buildSoftwareApplicationSchema({
+    name: siteConfig.name,
+    description: siteConfig.description,
+    url: siteConfig.url,
+    featureList: [
+      `${tools.length} browser-local PDF, image, and smart document utilities`,
+      "100% client-side processing with zero server uploads",
+      "Document Studio with perspective crop, photo grid, and ID card layout",
+    ],
+  });
+
   return (
     <div className="container-app space-y-16 py-10 sm:space-y-20 sm:py-16">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: serializeJsonLd(softwareAppSchema),
+        }}
+      />
       {/* Hero Section */}
       <section
         aria-labelledby="hero-heading"

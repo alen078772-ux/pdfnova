@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { GraduationCap } from "lucide-react";
 import { siteConfig } from "@/config/site";
-import { buildPageMetadata } from "@/lib/seo";
+import {
+  buildPageMetadata,
+  buildStaticPageBreadcrumb,
+  serializeJsonLd,
+} from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
   title: `Tutorials — ${siteConfig.name}`,
@@ -41,8 +45,17 @@ const tutorials = [
 ] as const;
 
 export default function TutorialsPage() {
+  const breadcrumbSchema = buildStaticPageBreadcrumb(
+    "Tutorials",
+    "/tutorials"
+  );
+
   return (
     <div className="container-app space-y-8 py-10 sm:py-16">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbSchema) }}
+      />
       <div className="mx-auto max-w-3xl space-y-3">
         <span className="text-label inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-primary">
           <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
