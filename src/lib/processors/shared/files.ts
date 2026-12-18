@@ -186,6 +186,19 @@ export function buildOutputFilename(
  * Create a browser Blob from raw bytes and a MIME type.
  */
 export function createBlob(bytes: Uint8Array, mimeType: string): Blob {
+  if (
+    bytes.buffer instanceof ArrayBuffer &&
+    bytes.byteOffset === 0 &&
+    bytes.byteLength === bytes.buffer.byteLength
+  ) {
+    return new Blob([bytes.buffer], { type: mimeType });
+  }
+  if (bytes.buffer instanceof ArrayBuffer) {
+    return new Blob(
+      [bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)],
+      { type: mimeType }
+    );
+  }
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   return new Blob([copy.buffer], { type: mimeType });
