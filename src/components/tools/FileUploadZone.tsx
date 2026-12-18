@@ -142,6 +142,7 @@ export function FileUploadZone({
       <div
         role="region"
         aria-label={config.uploadInstruction}
+        aria-describedby={`${inputId}-guidance`}
         aria-busy={isBusy}
         tabIndex={isBusy ? -1 : 0}
         onClick={(e) => {
@@ -229,7 +230,7 @@ export function FileUploadZone({
             type="button"
             onClick={() => setErrorMessage(null)}
             aria-label="Dismiss upload error"
-            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-destructive/80 transition-colors hover:bg-destructive/15 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-destructive/80 transition-colors hover:bg-destructive/15 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -247,7 +248,7 @@ export function FileUploadZone({
                 type="button"
                 onClick={handleClearAll}
                 disabled={isBusy}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Clear all</span>

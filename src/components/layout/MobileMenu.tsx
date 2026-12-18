@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 export function MobileMenu() {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const toggleButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!isOpen) {
@@ -21,6 +22,7 @@ export function MobileMenu() {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setIsOpen(false);
+        toggleButtonRef.current?.focus();
       }
     };
 
@@ -44,6 +46,7 @@ export function MobileMenu() {
   return (
     <div ref={containerRef} className="lg:hidden">
       <button
+        ref={toggleButtonRef}
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}

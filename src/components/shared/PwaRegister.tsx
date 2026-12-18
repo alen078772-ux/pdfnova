@@ -109,7 +109,7 @@ export function PwaRegister() {
       <div
         role="status"
         aria-live="polite"
-        className="fixed right-4 bottom-4 z-50 flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm text-card-foreground shadow-lg"
+        className="fixed right-4 bottom-4 left-4 z-50 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm text-card-foreground shadow-lg sm:left-auto"
       >
         <span>A new version of KagojKit is available.</span>
         <button
@@ -137,7 +137,7 @@ export function PwaRegister() {
       <div
         role="region"
         aria-label="Install application"
-        className="fixed right-4 bottom-4 z-50 flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm text-card-foreground shadow-lg"
+        className="fixed right-4 bottom-4 left-4 z-50 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm text-card-foreground shadow-lg sm:left-auto"
       >
         <span>Install KagojKit for quick access</span>
         <button

@@ -330,6 +330,8 @@ export function BatchQueueWorkspace({
           ref={fileInputRef}
           id={inputId}
           type="file"
+          tabIndex={-1}
+          aria-label={`Select multiple files for batch ${toolName}`}
           multiple
           accept={acceptAttr}
           onChange={(e) => {
@@ -359,7 +361,11 @@ export function BatchQueueWorkspace({
       {/* Batch Controls & Progress */}
       {items.length > 0 && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 p-4">
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 p-4"
+          >
             <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
               <span className="font-semibold text-foreground">
                 Queue: {summary.total}
@@ -473,7 +479,14 @@ export function BatchQueueWorkspace({
               <span>Overall Batch Progress</span>
               <span>{summary.overallPercent}%</span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+            <div
+              role="progressbar"
+              aria-label="Overall batch progress"
+              aria-valuenow={summary.overallPercent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-2 w-full overflow-hidden rounded-full bg-muted"
+            >
               <div
                 className="h-full bg-primary transition-all duration-300"
                 style={{ width: `${summary.overallPercent}%` }}
@@ -493,7 +506,7 @@ export function BatchQueueWorkspace({
               >
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-sm font-medium text-foreground">
+                    <span className="max-w-full truncate text-sm font-medium text-foreground">
                       {item.sourceFilename}
                     </span>
                     <span className="text-xs text-muted-foreground">
