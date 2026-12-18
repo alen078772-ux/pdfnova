@@ -11,7 +11,6 @@
   },
   "dependencies": {
     "@pdfsmaller/pdf-encrypt-lite": "^1.2.0",
-    "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "docx": "^9.16.2",
     "heic2any": "^0.0.4",
@@ -24,7 +23,6 @@
     "pdfjs-dist": "^6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.3",
     "tesseract.js": "^7.0.0"
   },
