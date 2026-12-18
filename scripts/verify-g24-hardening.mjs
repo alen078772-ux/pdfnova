@@ -83,10 +83,12 @@ class CdpClient {
     this.ws.onmessage = (evt) => {
       const msg = JSON.parse(evt.data);
       if (msg.id && this.pending.has(msg.id)) {
-        const { resolve, reject } = this.pending.get(msg.id);
+        const { resolve, reject, callerErr } = this.pending.get(msg.id);
         this.pending.delete(msg.id);
-        if (msg.error) reject(new Error(JSON.stringify(msg.error)));
-        else resolve(msg.result);
+        if (msg.error) {
+          callerErr.message += `: ${JSON.stringify(msg.error)}`;
+          reject(callerErr);
+        } else resolve(msg.result);
       } else if (msg.method) {
         const arr = this.listeners.get(msg.method) || [];
         for (const fn of arr) fn(msg.params);
@@ -107,8 +109,9 @@ class CdpClient {
   }
   send(method, params = {}) {
     const id = ++this.id;
+    const callerErr = new Error(`CDP ${method} failed`);
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      this.pending.set(id, { resolve, reject, callerErr });
       this.ws.send(JSON.stringify({ id, method, params }));
     });
   }
@@ -148,11 +151,15 @@ async function waitForCdpTarget(port, timeoutMs = 20000) {
 async function waitForPageReady(cdp, timeoutMs = 15000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const res = await cdp.send("Runtime.evaluate", {
-      expression: "document.readyState === 'complete' && Boolean(document.body && document.body.innerText.trim().length > 0)",
-      returnByValue: true,
-    });
-    if (res.result?.value === true) return;
+    try {
+      const res = await cdp.send("Runtime.evaluate", {
+        expression: "document.readyState === 'complete' && Boolean(document.body && document.body.innerText.trim().length > 0)",
+        returnByValue: true,
+      });
+      if (res.result?.value === true) return;
+    } catch {
+      // Target may be mid-navigation; retry until deadline
+    }
     await sleep(150);
   }
   throw new Error("Timed out waiting for page readyState=complete");
@@ -668,6 +675,8 @@ async function main() {
       })()`,
     });
     await sleep(1800);
+    await waitForPageReady(cdp);
+    await waitForPageReady(cdpTab2);
 
     const postUpdateTab1 = await cdp.send("Runtime.evaluate", {
       expression: `(async () => {

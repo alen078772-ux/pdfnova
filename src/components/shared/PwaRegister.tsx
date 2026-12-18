@@ -40,8 +40,13 @@ export function PwaRegister() {
       };
     }
 
+    let hadController = Boolean(navigator.serviceWorker.controller);
     let isReloading = false;
     const handleControllerChange = () => {
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
       if (isReloading) {
         return;
       }

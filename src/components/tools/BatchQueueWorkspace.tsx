@@ -27,7 +27,7 @@ import {
   type BatchQueueItem,
 } from "@/lib/batch-queue";
 import { getErrorMessage } from "@/lib/processors/shared/errors";
-import { formatFileSize } from "@/lib/processors/shared/files";
+import { formatFileSize, sanitizeDownloadFilename } from "@/lib/processors/shared/files";
 import type { ToolUploadConfig } from "@/types/file-tool";
 import { cn } from "@/lib/utils";
 
@@ -228,7 +228,10 @@ export function BatchQueueWorkspace({
     const url = URL.createObjectURL(item.output.blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = item.outputFilename ?? item.output.filename;
+    a.download = sanitizeDownloadFilename(
+      item.outputFilename ?? item.output.filename
+    );
+    a.rel = "noopener";
     a.style.display = "none";
     document.body.appendChild(a);
     a.click();
@@ -248,7 +251,8 @@ export function BatchQueueWorkspace({
       const url = URL.createObjectURL(archive.zipResult.blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = archive.zipResult.filename;
+      a.download = sanitizeDownloadFilename(archive.zipResult.filename);
+      a.rel = "noopener";
       a.style.display = "none";
       document.body.appendChild(a);
       a.click();
