@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Download } from "lucide-react";
 import type { ProcessingResult } from "@/types/file-tool";
-import { sanitizeDownloadFilename } from "@/lib/processors/shared/files";
+import {
+  createSafeBlobDownloader,
+  type SafeBlobDownloader,
+} from "@/lib/processors/shared/download";
 import { cn } from "@/lib/utils";
 
 export interface DownloadButtonProps {
@@ -20,27 +23,19 @@ export function DownloadButton({
   label = "Download Result",
   className,
 }: DownloadButtonProps) {
-  const activeUrlRef = useRef<string | null>(null);
-  const revokeTimerRef = useRef<number | null>(null);
+  const downloaderRef = useRef<SafeBlobDownloader | null>(null);
+  if (downloaderRef.current === null) {
+    downloaderRef.current = createSafeBlobDownloader();
+  }
   const [downloadError, setDownloadError] = useState<{
     readonly forResult: ProcessingResult | null;
     readonly message: string;
   } | null>(null);
 
-  const clearPendingRevocation = () => {
-    if (revokeTimerRef.current !== null) {
-      window.clearTimeout(revokeTimerRef.current);
-      revokeTimerRef.current = null;
-    }
-    if (activeUrlRef.current) {
-      URL.revokeObjectURL(activeUrlRef.current);
-      activeUrlRef.current = null;
-    }
-  };
-
   useEffect(() => {
+    const downloader = downloaderRef.current;
     return () => {
-      clearPendingRevocation();
+      downloader?.dispose();
     };
   }, [result]);
 
@@ -49,7 +44,8 @@ export function DownloadButton({
   );
 
   const handleDownload = () => {
-    if (!result || !(result.blob instanceof Blob) || result.blob.size === 0) {
+    const attempt = downloaderRef.current?.trigger(result);
+    if (!attempt || attempt.status === "invalid") {
       setDownloadError({
         forResult: result,
         message: "No valid output file is available to download.",
@@ -57,36 +53,16 @@ export function DownloadButton({
       return;
     }
 
-    setDownloadError(null);
-    clearPendingRevocation();
-
-    try {
-      const objectUrl = URL.createObjectURL(result.blob);
-      activeUrlRef.current = objectUrl;
-
-      const anchor = document.createElement("a");
-      anchor.href = objectUrl;
-      anchor.download = sanitizeDownloadFilename(result.filename);
-      anchor.rel = "noopener";
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-
-      revokeTimerRef.current = window.setTimeout(() => {
-        if (activeUrlRef.current === objectUrl) {
-          URL.revokeObjectURL(objectUrl);
-          activeUrlRef.current = null;
-        }
-        revokeTimerRef.current = null;
-      }, 10_000);
-    } catch {
-      clearPendingRevocation();
+    if (attempt.status === "error") {
       setDownloadError({
         forResult: result,
         message:
           "Unable to start the browser download. Please try again or check browser download permissions.",
       });
+      return;
     }
+
+    setDownloadError(null);
   };
 
   const visibleError =

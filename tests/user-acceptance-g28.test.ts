@@ -103,7 +103,8 @@ describe("Phase G.28 Real-World User Acceptance & UX Polish", () => {
       "utf8"
     );
     expect(uploadSrc).toContain('aria-describedby={`${inputId}-guidance`}');
-    expect(uploadSrc).toContain("tabIndex={-1}");
+    expect(uploadSrc).toContain("htmlFor={inputId}");
+    expect(uploadSrc).not.toContain("tabIndex={-1}");
   });
 
   it("ensures MobileMenu restores focus on Escape and PwaRegister avoids 320px overflow", () => {

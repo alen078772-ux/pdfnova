@@ -61,14 +61,16 @@ describe("Phase G.16: Production Hardening & Accessibility Regressions", () => {
     );
   });
 
-  it("ensures FileUploadZone file input has accessible aria-label and tabIndex={-1}", () => {
+  it("ensures FileUploadZone file input is natively keyboard-focusable with a native label and guidance", () => {
     const src = fs.readFileSync(
       path.resolve("src/components/tools/FileUploadZone.tsx"),
       "utf-8"
     );
     expect(src).toContain('type="file"');
-    expect(src).toContain("tabIndex={-1}");
-    expect(src).toContain("aria-label={config.uploadInstruction}");
+    expect(src).not.toContain("tabIndex={-1}");
+    expect(src).toContain("htmlFor={inputId}");
+    expect(src).toContain('aria-describedby={`${inputId}-guidance`}');
+    expect(src).toContain("peer-focus-visible:ring-2");
   });
 
   it("ensures service worker caches /tesseract/ and /pdf.worker.min.mjs while isolating cross-origin traffic", () => {

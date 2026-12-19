@@ -77,7 +77,10 @@ describe("Phase G.35 — Safari & iOS Compatibility Regressions", () => {
   });
 
   it("preserves safe 10s download revocation delays in DownloadButton and BatchQueueWorkspace", () => {
-    expect(readSrc("src/components/tools/DownloadButton.tsx")).toContain("10_000");
+    expect(readSrc("src/lib/processors/shared/download.ts")).toContain("10_000");
+    expect(readSrc("src/components/tools/DownloadButton.tsx")).toContain(
+      "createSafeBlobDownloader"
+    );
     expect(readSrc("src/components/tools/BatchQueueWorkspace.tsx")).toContain("10_000");
   });
 

@@ -118,15 +118,6 @@ export function FileUploadZone({
     processIncomingFiles(event.dataTransfer.files);
   };
 
-  const handleDropzoneKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (isBusy) return;
-    if (event.target !== event.currentTarget) return;
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      openFilePicker();
-    }
-  };
-
   const handleRemoveFile = (id: string) => {
     setErrorMessage(null);
     onFilesChange(files.filter((item) => item.id !== id));
@@ -140,22 +131,17 @@ export function FileUploadZone({
   return (
     <div className={cn("space-y-4", className)}>
       <div
-        role="region"
-        aria-label={config.uploadInstruction}
-        aria-describedby={`${inputId}-guidance`}
-        aria-busy={isBusy}
-        tabIndex={isBusy ? -1 : 0}
+        aria-busy={isBusy || undefined}
         onClick={(e) => {
-          if ((e.target as HTMLElement).closest("button")) return;
+          if ((e.target as HTMLElement).closest("label")) return;
           openFilePicker();
         }}
-        onKeyDown={handleDropzoneKeyDown}
         onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={cn(
-          "flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-all focus-within:border-primary/60",
           isDragging
             ? "border-primary bg-primary/10 ring-2 ring-primary/20"
             : "border-border bg-background hover:border-primary/40",
@@ -166,14 +152,12 @@ export function FileUploadZone({
           ref={inputRef}
           id={inputId}
           type="file"
-          tabIndex={-1}
           accept={acceptAttr}
           multiple={config.multiple}
           disabled={isBusy}
           onChange={handleInputChange}
-          className="sr-only"
-          aria-label={config.uploadInstruction}
           aria-describedby={`${inputId}-guidance`}
+          className="peer sr-only"
         />
 
         <div
@@ -191,7 +175,11 @@ export function FileUploadZone({
           )}
         </div>
 
-        <p className="mt-4 text-sm font-semibold text-foreground sm:text-base">
+        <p
+          role={isLoading ? "status" : undefined}
+          aria-live={isLoading ? "polite" : undefined}
+          className="mt-4 text-sm font-semibold text-foreground sm:text-base"
+        >
           {isLoading
             ? loadingMessage || "Processing files locally..."
             : isDragging
@@ -207,14 +195,16 @@ export function FileUploadZone({
           {config.inputGuidance}
         </p>
 
-        <button
-          type="button"
-          onClick={openFilePicker}
-          disabled={isBusy}
-          className="mt-5 inline-flex h-10 items-center justify-center rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground shadow-xs transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        <label
+          htmlFor={inputId}
+          aria-disabled={isBusy || undefined}
+          className={cn(
+            "mt-5 inline-flex h-10 cursor-pointer items-center justify-center rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground shadow-xs transition-opacity hover:opacity-90 peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2",
+            isBusy && "pointer-events-none opacity-50"
+          )}
         >
           {config.multiple ? "Select Files" : "Select File"}
-        </button>
+        </label>
       </div>
 
       {errorMessage ? (

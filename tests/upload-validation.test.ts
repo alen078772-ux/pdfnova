@@ -124,16 +124,18 @@ describe("Global drag-and-drop upload validation", () => {
     expect(pass2.errorMessage).toMatch(/up to 3 files/i);
   });
 
-  it("includes keyboard accessibility and ARIA live error/loading semantics in FileUploadZone", () => {
+  it("includes native keyboard accessibility and ARIA live error/loading semantics in FileUploadZone", () => {
     const src = fs.readFileSync(
       path.join(process.cwd(), "src/components/tools/FileUploadZone.tsx"),
       "utf8"
     );
-    expect(src).toContain("onKeyDown={handleDropzoneKeyDown}");
-    expect(src).toContain('event.key === "Enter" || event.key === " "');
+    expect(src).toContain('id={inputId}');
+    expect(src).toContain("htmlFor={inputId}");
+    expect(src).toContain('className="peer sr-only"');
     expect(src).toContain('role="alert"');
-    expect(src).toContain("aria-busy={isBusy}");
+    expect(src).toContain("aria-busy={isBusy || undefined}");
     expect(src).toContain("aria-label={`Remove ${item.file.name}`}");
+    expect(src).not.toContain('role="region"');
   });
 });
 

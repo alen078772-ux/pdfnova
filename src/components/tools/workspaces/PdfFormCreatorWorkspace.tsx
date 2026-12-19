@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckSquare,
@@ -118,6 +118,7 @@ export function PdfFormCreatorWorkspace({
     "Configure form fields below and generate a standards-compatible AcroForm PDF."
   );
   const [result, setResult] = useState<ProcessingResult | null>(null);
+  const isGeneratingRef = useRef(false);
 
   const activeFile =
     sourceMode === "upload" ? (selectedFiles[0]?.file ?? null) : null;
@@ -194,12 +195,14 @@ export function PdfFormCreatorWorkspace({
   };
 
   const handleGenerate = async () => {
+    if (isGeneratingRef.current) return;
     if (validationErrors.length > 0) {
       setStatus("error");
       setStatusMessage(validationErrors[0]);
       return;
     }
 
+    isGeneratingRef.current = true;
     setStatus("processing");
     setStatusMessage("Building standards-compatible AcroForm PDF locally...");
     setResult(null);
@@ -214,13 +217,15 @@ export function PdfFormCreatorWorkspace({
       setResult(out);
       setStatus("success");
       setStatusMessage(
-        `Created "${out.filename}" (${formatFileSize(out.blob.size)}) with ${fields.length} AcroForm field${fields.length === 1 ? "" : "s"}.`
+        `Created "${out.filename}" (${formatFileSize(out.blob.size)}) with ${fields.length} AcroForm field${fields.length === 1 ? "" : "s"}. Use Download Form PDF to save it.`
       );
     } catch (error) {
       setStatus("error");
       setStatusMessage(
         getErrorMessage(error, "Could not generate AcroForm PDF.")
       );
+    } finally {
+      isGeneratingRef.current = false;
     }
   };
 
@@ -241,12 +246,13 @@ export function PdfFormCreatorWorkspace({
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
+          disabled={status === "processing"}
           onClick={() => {
             setSourceMode("blank");
             setResult(null);
           }}
           className={cn(
-            "rounded-xl px-4 py-2 text-sm font-medium transition",
+            "rounded-xl px-4 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
             sourceMode === "blank"
               ? "bg-primary text-primary-foreground"
               : "border border-border bg-background text-foreground hover:bg-muted"
@@ -256,12 +262,13 @@ export function PdfFormCreatorWorkspace({
         </button>
         <button
           type="button"
+          disabled={status === "processing"}
           onClick={() => {
             setSourceMode("upload");
             setResult(null);
           }}
           className={cn(
-            "rounded-xl px-4 py-2 text-sm font-medium transition",
+            "rounded-xl px-4 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
             sourceMode === "upload"
               ? "bg-primary text-primary-foreground"
               : "border border-border bg-background text-foreground hover:bg-muted"
@@ -323,6 +330,7 @@ export function PdfFormCreatorWorkspace({
           config={uploadConfig}
           files={selectedFiles}
           onFilesChange={handleFilesChange}
+          disabled={status === "processing"}
         />
       )}
 
@@ -335,27 +343,30 @@ export function PdfFormCreatorWorkspace({
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                disabled={status === "processing"}
                 onClick={() => addField("text")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
-                <Type className="h-3.5 w-3.5" />
-                <Plus className="h-3 w-3" /> Text
+                <Type className="h-3.5 w-3.5" aria-hidden="true" />
+                <Plus className="h-3 w-3" aria-hidden="true" /> Text
               </button>
               <button
                 type="button"
+                disabled={status === "processing"}
                 onClick={() => addField("checkbox")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
-                <CheckSquare className="h-3.5 w-3.5" />
-                <Plus className="h-3 w-3" /> Checkbox
+                <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                <Plus className="h-3 w-3" aria-hidden="true" /> Checkbox
               </button>
               <button
                 type="button"
+                disabled={status === "processing"}
                 onClick={() => addField("dropdown")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
-                <ChevronDownSquare className="h-3.5 w-3.5" />
-                <Plus className="h-3 w-3" /> Dropdown
+                <ChevronDownSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                <Plus className="h-3 w-3" aria-hidden="true" /> Dropdown
               </button>
             </div>
           </div>
@@ -372,11 +383,12 @@ export function PdfFormCreatorWorkspace({
                   </span>
                   <button
                     type="button"
+                    disabled={status === "processing"}
                     onClick={() => removeField(field.id)}
                     aria-label={`Remove field ${field.name}`}
-                    className="rounded-lg p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    className="rounded-lg p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
 
@@ -619,7 +631,7 @@ export function PdfFormCreatorWorkspace({
           role="alert"
           className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-xs text-destructive"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <ul className="list-disc pl-4 space-y-0.5">
             {validationErrors.map((err, i) => (
               <li key={i}>{err}</li>
@@ -628,22 +640,26 @@ export function PdfFormCreatorWorkspace({
         </div>
       ) : null}
 
-      <button
-        type="button"
-        onClick={handleGenerate}
-        disabled={status === "processing" || validationErrors.length > 0}
-        className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-xs transition hover:opacity-95 disabled:opacity-50"
-      >
-        {status === "processing" ? (
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-        ) : (
-          <FilePlus2 className="h-4 w-4" aria-hidden="true" />
-        )}
-        Create &amp; Download Form PDF
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={handleGenerate}
+          disabled={status === "processing" || validationErrors.length > 0}
+          className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-xs transition hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {status === "processing" ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <FilePlus2 className="h-4 w-4" aria-hidden="true" />
+          )}
+          Create Form PDF
+        </button>
+        {result ? (
+          <DownloadButton result={result} label="Download Form PDF" />
+        ) : null}
+      </div>
 
       <ProcessingStatus state={status} message={statusMessage} />
-      {result ? <DownloadButton result={result} /> : null}
     </section>
   );
 }

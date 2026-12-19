@@ -27,6 +27,10 @@ import { DownloadButton } from "@/components/tools/DownloadButton";
 import { FileUploadZone } from "@/components/tools/FileUploadZone";
 import { ProcessingStatus } from "@/components/tools/ProcessingStatus";
 import { PdfThumbnailGrid } from "@/components/tools/shared/PdfThumbnailGrid";
+import {
+  createSafeBlobDownloader,
+  type SafeBlobDownloader,
+} from "@/lib/processors/shared/download";
 import { getErrorMessage } from "@/lib/processors/shared/errors";
 import { formatFileSize } from "@/lib/processors/shared/files";
 import { getPdfJs } from "@/lib/processors/pdf/pdfjs";
@@ -131,6 +135,18 @@ export function SignPdfWorkspace({
     undefined
   );
   const [result, setResult] = useState<ProcessingResult | null>(null);
+  const isExportingRef = useRef(false);
+  const downloaderRef = useRef<SafeBlobDownloader | null>(null);
+  if (downloaderRef.current === null) {
+    downloaderRef.current = createSafeBlobDownloader();
+  }
+
+  useEffect(() => {
+    const downloader = downloaderRef.current;
+    return () => {
+      downloader?.dispose();
+    };
+  }, []);
 
   // Drag / resize refs
   const pageStageRef = useRef<HTMLDivElement>(null);
@@ -601,6 +617,7 @@ export function SignPdfWorkspace({
         return { ...item, ...resized };
       })
     );
+    setResult(null);
   };
 
   const handleOverlayPointerUp = () => {
@@ -639,17 +656,19 @@ export function SignPdfWorkspace({
           };
         })
       );
+      setResult(null);
     }
   };
 
   const handleExportSignedPdf = async () => {
-    if (!pdfFile) return;
+    if (!pdfFile || isExportingRef.current) return;
     if (placements.length === 0) {
       setProcessingState("error");
       setStatusMessage("Place at least one signature on the PDF first.");
       return;
     }
 
+    isExportingRef.current = true;
     setProcessingState("processing");
     setStatusMessage("Embedding and flattening signature graphics locally...");
     setResult(null);
@@ -657,13 +676,22 @@ export function SignPdfWorkspace({
     try {
       const output = await signPdfFile(pdfFile, { placements });
       setResult(output);
+      const downloadAttempt = downloaderRef.current?.trigger(output);
       setProcessingState("success");
-      setStatusMessage(
-        `Signed PDF ready (${formatFileSize(output.blob.size)}). Flattened ${placements.length} signature placement${placements.length === 1 ? "" : "s"}.`
-      );
+      if (downloadAttempt?.status === "error") {
+        setStatusMessage(
+          `Signed PDF ready (${formatFileSize(output.blob.size)}), but automatic download was blocked. Use Download Signed PDF below.`
+        );
+      } else {
+        setStatusMessage(
+          `Signed PDF ready and download started (${formatFileSize(output.blob.size)}). Flattened ${placements.length} signature placement${placements.length === 1 ? "" : "s"}.`
+        );
+      }
     } catch (err) {
       setProcessingState("error");
       setStatusMessage(getErrorMessage(err, "Could not sign PDF document."));
+    } finally {
+      isExportingRef.current = false;
     }
   };
 
@@ -707,7 +735,10 @@ export function SignPdfWorkspace({
         />
 
         {pdfLoadError && (
-          <p className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <p
+            role="alert"
+            className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+          >
             {pdfLoadError}
           </p>
         )}
@@ -954,7 +985,10 @@ export function SignPdfWorkspace({
           )}
 
           {sigError && (
-            <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            <p
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+            >
               {sigError}
             </p>
           )}
@@ -1198,29 +1232,30 @@ export function SignPdfWorkspace({
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleExportSignedPdf()}
-                  disabled={
-                    !pdfFile ||
-                    placements.length === 0 ||
-                    processingState === "processing"
-                  }
-                  className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  {processingState === "processing" && (
-                    <Loader2
-                      className="h-4 w-4 animate-spin"
-                      aria-hidden="true"
-                    />
-                  )}
-                  Sign &amp; Download PDF
-                </button>
-                {result && (
+                {result ? (
                   <DownloadButton
                     result={result}
                     label="Download Signed PDF"
                   />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleExportSignedPdf()}
+                    disabled={
+                      !pdfFile ||
+                      placements.length === 0 ||
+                      processingState === "processing"
+                    }
+                    className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    {processingState === "processing" && (
+                      <Loader2
+                        className="h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                    )}
+                    Sign &amp; Download PDF
+                  </button>
                 )}
               </div>
             </div>
