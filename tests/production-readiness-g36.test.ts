@@ -80,10 +80,20 @@ describe("Phase G.36 Production Readiness Audit", () => {
     }
   });
 
-  it("configures robots.txt and manifest icons with existing public assets", () => {
+  it("configures robots.txt with disallow rules and manifest icons with existing public assets", () => {
     const robotsConfig = robots();
     expect(robotsConfig.sitemap).toBe(`${siteConfig.url}/sitemap.xml`);
-    expect(robotsConfig.rules).toEqual({ userAgent: "*", allow: "/" });
+    expect(robotsConfig.rules).toEqual({
+      userAgent: "*",
+      allow: "/",
+      disallow: [
+        "/offline",
+        "/[tool]/*/process*",
+        "/[tool]/*/download*",
+        "/[tool]/*/blob*",
+      ],
+    });
+    expect(robotsConfig.host).toBe("kagojkit.in");
 
     const manifestConfig = manifest();
     expect(manifestConfig.icons && manifestConfig.icons.length).toBeGreaterThan(0);

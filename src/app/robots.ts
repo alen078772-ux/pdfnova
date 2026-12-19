@@ -6,8 +6,15 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
+      disallow: [
+        "/offline",
+        "/[tool]/*/process*",
+        "/[tool]/*/download*",
+        "/[tool]/*/blob*",
+      ],
     },
     sitemap: `${siteConfig.url}/sitemap.xml`,
+    host: siteConfig.url.replace(/^https?:\/\//, ""),
   };
 }
 

@@ -117,3 +117,4 @@ Since no authorized macOS/iOS runner is available in this environment, execute t
 - Zero code, security, CSP, object-URL, offline-shell, or dependency blockers remain on this Windows host.
 - Genuine **macOS Safari** and **iOS Safari** sign-off remains **unverified** until a real macOS/iOS device or authorized macOS CI runner completes the checklist in §5.
 - **No production deployment performed.** `master` and `origin/master` remain untouched.
+

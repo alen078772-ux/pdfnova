@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Layers, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { SmartSearch } from "@/components/home/SmartSearch";
@@ -6,45 +7,13 @@ import { ToolCard } from "@/components/home/ToolCard";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { siteConfig } from "@/config/site";
 import { getPopularTools, getToolsByCategory, tools } from "@/config/tools";
-import { buildSoftwareApplicationSchema, serializeJsonLd } from "@/lib/seo";
+import { buildFaqSchema, buildPageMetadata, buildSoftwareApplicationSchema, serializeJsonLd } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: `${siteConfig.name} — ${siteConfig.tagline}`,
   description: siteConfig.description,
-  alternates: {
-    canonical: "/",
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-  openGraph: {
-    title: `${siteConfig.name} — ${siteConfig.tagline}`,
-    description: siteConfig.description,
-    url: "/",
-    siteName: siteConfig.name,
-    type: "website",
-    images: [
-      {
-        url: "/opengraph-image",
-        width: 1200,
-        height: 630,
-        alt: `${siteConfig.name} — ${siteConfig.tagline}`,
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: `${siteConfig.name} — ${siteConfig.tagline}`,
-    description: siteConfig.description,
-    images: [
-      {
-        url: "/opengraph-image",
-        alt: `${siteConfig.name} — ${siteConfig.tagline}`,
-      },
-    ],
-  },
-};
+  path: "/",
+});
 
 const whyFeatures = [
   {
@@ -70,6 +39,36 @@ const whyFeatures = [
   },
 ] as const;
 
+const homeFaqs = [
+  {
+    question: "Are my files uploaded to KagojKit servers?",
+    answer:
+      "No. All KagojKit tools run 100% locally in your browser using client-side JavaScript, Canvas, and WebAssembly. Your PDFs, images, and documents never leave your device.",
+  },
+  {
+    question: "Is KagojKit free to use?",
+    answer:
+      "Yes. All 39 PDF, image, and smart document tools are completely free with no sign-ups, accounts, or usage limits.",
+  },
+  {
+    question: "Does KagojKit work offline?",
+    answer:
+      "Yes. Once loaded, the app shell and tools work offline via Service Worker caching. Note that user files and generated documents are never cached—only static assets are.",
+  },
+  {
+    question: "Which browsers are supported?",
+    answer:
+      "KagojKit works in all modern browsers: Chrome, Edge, Firefox, Safari (macOS/iOS), and other Chromium/WebKit-based browsers. JavaScript and WebAssembly must be enabled.",
+  },
+  {
+    question: "Can I use KagojKit for commercial purposes?",
+    answer:
+      "Yes. KagojKit tools are free for personal and commercial use. You retain full ownership of your processed documents. See Terms of Service for details.",
+  },
+] as const;
+
+const homeFaqSchema = buildFaqSchema(homeFaqs);
+
 export default function Home() {
   const popularTools = getPopularTools();
   const pdfTools = getToolsByCategory("pdf");
@@ -89,6 +88,14 @@ export default function Home() {
 
   return (
     <div className="container-app space-y-16 py-10 sm:space-y-20 sm:py-16">
+      {homeFaqSchema ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: serializeJsonLd(homeFaqSchema),
+          }}
+        />
+      ) : null}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -132,6 +139,8 @@ export default function Home() {
           id="popular-tools-heading"
           title="Popular Tools"
           description="Quick access to the most frequently used PDF, image, and smart document utilities."
+          actionLabel="View all tools"
+          actionHref="/"
         />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {popularTools.map((tool) => (
@@ -152,12 +161,19 @@ export default function Home() {
           id="pdf-tools-heading"
           title="PDF Tools"
           description="Merge, split, rotate, convert, protect, and organize PDF files effortlessly."
+          actionLabel="View all PDF tools"
+          actionHref="/#pdf-tools"
         />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {pdfTools.map((tool) => (
             <ToolCard key={tool.id} tool={tool} />
           ))}
         </div>
+        <p className="text-center text-sm text-muted-foreground">
+          <Link href="/" className="font-medium text-primary underline hover:no-underline">
+            Browse all {pdfTools.length} PDF tools &rarr;
+          </Link>
+        </p>
       </section>
 
       {/* Image Tools Section */}
@@ -170,12 +186,19 @@ export default function Home() {
           id="image-tools-heading"
           title="Image Tools"
           description="Resize photos to exact KB targets and convert between modern image formats."
+          actionLabel="View all image tools"
+          actionHref="/#image-tools"
         />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {imageTools.map((tool) => (
             <ToolCard key={tool.id} tool={tool} />
           ))}
         </div>
+        <p className="text-center text-sm text-muted-foreground">
+          <Link href="/" className="font-medium text-primary underline hover:no-underline">
+            Browse all {imageTools.length} image tools &rarr;
+          </Link>
+        </p>
       </section>
 
       {/* Smart Tools Section */}
@@ -188,15 +211,42 @@ export default function Home() {
           id="smart-tools-heading"
           title="Smart Tools"
           description="Purpose-built utilities for compressed PDFs, exam photos, ID cards, and passport sheets."
+          actionLabel="View all smart tools"
+          actionHref="/#smart-tools"
         />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {smartTools.map((tool) => (
             <ToolCard key={tool.id} tool={tool} />
           ))}
         </div>
+        <p className="text-center text-sm text-muted-foreground">
+          <Link href="/" className="font-medium text-primary underline hover:no-underline">
+            Browse all {smartTools.length} smart tools &rarr;
+          </Link>
+        </p>
       </section>
 
       <AdSlot slot="inContent" />
+
+      {/* FAQ Section */}
+      <section aria-labelledby="faq-heading" className="space-y-6 scroll-mt-20">
+        <SectionHeading
+          id="faq-heading"
+          title="Frequently Asked Questions"
+          description="Quick answers about how KagojKit works, privacy, and browser support."
+        />
+        <div className="grid gap-4 md:grid-cols-2">
+          {homeFaqs.map((faq) => (
+            <article
+              key={faq.question}
+              className="rounded-2xl border border-border bg-card p-5 shadow-xs"
+            >
+              <h3 className="card-title text-card-foreground">{faq.question}</h3>
+              <p className="text-muted-desc mt-2">{faq.answer}</p>
+            </article>
+          ))}
+        </div>
+      </section>
 
       {/* Why KagojKit Section */}
       <section

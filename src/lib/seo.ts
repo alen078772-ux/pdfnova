@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { siteConfig } from "@/config/site";
 import type { ToolFaqItem } from "@/config/tool-faqs";
+import type { ToolDefinition } from "@/types/tool";
 
 /**
  * Safely serialize structured data for inline <script type="application/ld+json"> tags.
@@ -15,6 +16,9 @@ interface PageMetadataOptions {
   readonly description: string;
   readonly path: string;
   readonly index?: boolean;
+  readonly openGraphType?: "website" | "article";
+  readonly twitterCard?: "summary" | "summary_large_image";
+  readonly ogImageAlt?: string;
 }
 
 /**
@@ -25,12 +29,18 @@ export function buildPageMetadata({
   description,
   path,
   index = true,
+  openGraphType = "website",
+  twitterCard = "summary_large_image",
+  ogImageAlt,
 }: PageMetadataOptions): Metadata {
+  const fullUrl = path.startsWith("http") ? path : `${siteConfig.url}${path}`;
+  const imageAlt = ogImageAlt ?? title;
+
   return {
     title,
     description,
     alternates: {
-      canonical: path,
+      canonical: fullUrl,
     },
     robots: index
       ? { index: true, follow: true }
@@ -38,7 +48,60 @@ export function buildPageMetadata({
     openGraph: {
       title,
       description,
-      url: path,
+      url: fullUrl,
+      siteName: siteConfig.name,
+      type: openGraphType,
+      images: [
+        {
+          url: "/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: imageAlt,
+        },
+      ],
+    },
+    twitter: {
+      card: twitterCard,
+      title,
+      description,
+      images: [
+        {
+          url: "/opengraph-image",
+          alt: imageAlt,
+        },
+      ],
+    },
+  };
+}
+
+interface ToolMetadataOptions {
+  readonly tool: ToolDefinition;
+  readonly categoryLabel: string;
+}
+
+/**
+ * Build enhanced metadata specifically for tool pages with category context.
+ */
+export function buildToolPageMetadata({
+  tool,
+  categoryLabel,
+}: ToolMetadataOptions): Metadata {
+  const title = `${tool.name} — ${siteConfig.name}`;
+  const description = tool.description;
+  const fullUrl = `${siteConfig.url}${tool.href}`;
+  const imageAlt = `${tool.name} — ${siteConfig.name} (${categoryLabel})`;
+
+  return {
+    title,
+    description,
+    alternates: {
+      canonical: fullUrl,
+    },
+    robots: { index: true, follow: true },
+    openGraph: {
+      title,
+      description,
+      url: fullUrl,
       siteName: siteConfig.name,
       type: "website",
       images: [
@@ -46,7 +109,7 @@ export function buildPageMetadata({
           url: "/opengraph-image",
           width: 1200,
           height: 630,
-          alt: title,
+          alt: imageAlt,
         },
       ],
     },
@@ -57,9 +120,13 @@ export function buildPageMetadata({
       images: [
         {
           url: "/opengraph-image",
-          alt: title,
+          alt: imageAlt,
         },
       ],
+    },
+    other: {
+      "tool:category": tool.category,
+      "tool:name": tool.name,
     },
   };
 }

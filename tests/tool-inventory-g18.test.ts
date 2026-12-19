@@ -42,7 +42,8 @@ describe("Phase G.18 Complete Tool Inventory & Quality Audit", () => {
       });
       expect(metadata.title).toBe(`${tool.name} — ${siteConfig.name}`);
       expect(metadata.description).toBe(tool.description);
-      expect(metadata.alternates?.canonical).toBe(tool.href);
+      // Canonical should be absolute URL for SEO best practices
+      expect(metadata.alternates?.canonical).toBe(`${siteConfig.url}${tool.href}`);
 
       expect(seenTitles.has(String(metadata.title))).toBe(false);
       expect(seenDescriptions.has(String(metadata.description))).toBe(false);

@@ -49,11 +49,21 @@ describe("SEO & Sitemap completeness", () => {
     expect(urls).toHaveLength(1 + tools.length + 9);
   });
 
-  it("robots allows public crawling and points to KagojKit sitemap", () => {
+  it("robots allows public crawling, disallows private routes, and points to KagojKit sitemap", () => {
     const config = robots();
     expect(siteConfig.url).toBe("https://kagojkit.in");
     expect(config.sitemap).toBe("https://kagojkit.in/sitemap.xml");
-    expect(config.rules).toEqual({ userAgent: "*", allow: "/" });
+    expect(config.rules).toEqual({
+      userAgent: "*",
+      allow: "/",
+      disallow: [
+        "/offline",
+        "/[tool]/*/process*",
+        "/[tool]/*/download*",
+        "/[tool]/*/blob*",
+      ],
+    });
+    expect(config.host).toBe("kagojkit.in");
   });
 
   it("next.config.ts enforces permanent HTTPS and apex domain redirects for kagojkit.in", () => {
@@ -97,8 +107,9 @@ describe("SEO & Sitemap completeness", () => {
       expect(typeof meta.title).toBe("string");
       expect(meta.title).toContain(siteConfig.name);
       expect(meta.description).toBe(tool.description);
-      expect(meta.alternates?.canonical).toBe(tool.href);
-      expect(meta.openGraph?.url).toBe(tool.href);
+      // Canonical and OG URLs should be absolute for SEO best practices
+      expect(meta.alternates?.canonical).toBe(`${siteConfig.url}${tool.href}`);
+      expect(meta.openGraph?.url).toBe(`${siteConfig.url}${tool.href}`);
       expect(seenTitles.has(String(meta.title))).toBe(false);
       expect(seenDescriptions.has(String(meta.description))).toBe(false);
       seenTitles.add(String(meta.title));
@@ -126,8 +137,9 @@ describe("SEO & Sitemap completeness", () => {
       const description = String(meta.description ?? "");
       expect(title.length).toBeGreaterThan(10);
       expect(description.length).toBeGreaterThan(30);
-      expect(meta.alternates?.canonical).toBe(routePath);
-      expect(meta.openGraph?.url).toBe(routePath);
+      // Canonical and OG URLs should be absolute for SEO best practices
+      expect(meta.alternates?.canonical).toBe(`${siteConfig.url}${routePath}`);
+      expect(meta.openGraph?.url).toBe(`${siteConfig.url}${routePath}`);
       expect(meta.openGraph?.title).toBe(title);
       expect(meta.openGraph?.description).toBe(description);
       const images = meta.openGraph?.images;

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/shared/Logo";
 import { siteConfig } from "@/config/site";
+import { getToolsByCategory, tools } from "@/config/tools";
 
 interface FooterItem {
   readonly label: string;
@@ -12,33 +13,29 @@ interface FooterColumn {
   readonly items: readonly FooterItem[];
 }
 
-const footerColumns: readonly FooterColumn[] = [
-  {
-    title: "PDF Tools",
-    items: [
-      { label: "Merge PDF", href: "/merge-pdf" },
-      { label: "Split PDF", href: "/split-pdf" },
-      { label: "Rotate PDF", href: "/rotate-pdf" },
-      { label: "PDF to JPG", href: "/pdf-to-jpg" },
-    ],
-  },
-  {
-    title: "Image Tools",
-    items: [
-      { label: "Resize Image to KB", href: "/resize-image-kb" },
-      { label: "JPG to PDF", href: "/jpg-to-pdf" },
-      { label: "Image Converter", href: "/image-converter" },
-    ],
-  },
-  {
-    title: "Smart Tools",
-    items: [
-      { label: "Photo & Signature Maker", href: "/photo-signature-maker" },
-      { label: "ID Card Combiner", href: "/id-card-combiner" },
-      { label: "Passport Photo Sheet", href: "/passport-photo-sheet" },
-    ],
-  },
-  {
+/**
+ * Generate footer columns dynamically from the tools registry.
+ * Shows popular tools per category plus "View all" link.
+ */
+function generateFooterColumns(): readonly FooterColumn[] {
+  const categories = ["pdf", "image", "smart"] as const;
+  const categoryLabels = { pdf: "PDF Tools", image: "Image Tools", smart: "Smart Tools" };
+
+  const toolColumns = categories.map((category) => {
+    const categoryTools = getToolsByCategory(category);
+    const popularTools = categoryTools.filter((t) => t.popular);
+    const displayTools = popularTools.length > 0 ? popularTools : categoryTools.slice(0, 4);
+
+    return {
+      title: categoryLabels[category],
+      items: [
+        ...displayTools.map((tool) => ({ label: tool.name, href: tool.href })),
+        { label: `View all ${categoryTools.length} ${category} tools`, href: `/#${category}-tools` },
+      ],
+    } as FooterColumn;
+  });
+
+  const companyColumn: FooterColumn = {
     title: "Company",
     items: [
       { label: "Document Studio", href: "/document-studio" },
@@ -50,14 +47,18 @@ const footerColumns: readonly FooterColumn[] = [
       { label: "Privacy Policy", href: "/privacy" },
       { label: "Terms of Service", href: "/terms" },
     ],
-  },
-];
+  };
+
+  return [...toolColumns, companyColumn];
+}
 
 /**
  * Global responsive footer with brand summary, tool category columns, and copyright.
  */
 export function Footer() {
   const currentYear = new Date().getFullYear();
+  const footerColumns = generateFooterColumns();
+  const totalTools = tools.length;
 
   return (
     <footer className="border-t border-border bg-card text-card-foreground">
@@ -67,6 +68,9 @@ export function Footer() {
             <Logo />
             <p className="text-muted-desc max-w-sm">
               {siteConfig.footerDescription}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {totalTools} free browser-based tools — no sign-ups, no uploads.
             </p>
           </div>
 

@@ -190,3 +190,4 @@ Verified in both **live Chrome** (`scripts/verify-g39-browser-matrix.mjs`) and *
 - `scripts/verify-g39-browser-matrix.mjs` *(new)* — Reusable WebKit, Edge, Chrome download regression, and 7×9 responsive matrix runner.
 - `tests/browser-compat-g39.test.ts` *(new)* — 6 focused regression tests for filename sanitization, MIME preservation, batch ZIP lifecycle, service worker privacy, CSP, and self-hosted PDF.js worker.
 - `docs/audits/PHASE_G_39_BROWSER_COMPATIBILITY_RELEASE_READINESS.md` *(new)* — This certification report.
+

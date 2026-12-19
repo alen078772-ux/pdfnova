@@ -100,3 +100,4 @@ Phase G.38 resolved the two minor UX/accessibility observations recorded in Phas
 1. **Genuine macOS Safari and iOS Safari remain unverified** — no physical Apple hardware or macOS CI runner is available on this Windows host. Playwright WebKit `27.2` is simulation only.
 2. **Real iPhone `.HEIC` camera decoding** was not tested on physical iOS Safari.
 3. **Production deployment was NOT performed** in Phase G.38. `master` and `origin/master` remain unchanged at `60caf97664329ab124e58591fba21a2e9ab4eb0c`.
+

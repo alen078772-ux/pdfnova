@@ -100,3 +100,4 @@ No Critical or High blockers were found on the current Windows baseline. **1 Med
 - **Genuine macOS Safari and iOS Safari testing remains unverified** — no real macOS/iOS devices or macOS CI runners were used in this phase. Complete the manual checklist documented in Phase G.35 (`docs/audits/PHASE_G_35_SAFARI_COMPATIBILITY_READINESS.md` §5) before declaring Apple-platform parity.
 - **No production deployment occurred** in Phase G.36. `master` and `origin/master` remain unchanged at `60caf97664329ab124e58591fba21a2e9ab4eb0c`.
 - **Recommended next phase:** Execute genuine macOS/iOS Safari smoke testing on a staging preview, and consider an automated Lighthouse CI pass against the staging URL with owner approval.
+

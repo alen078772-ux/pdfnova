@@ -9,7 +9,7 @@ import { getToolUploadConfig } from "@/config/tool-configs";
 import { getToolById, tools } from "@/config/tools";
 import {
   buildBreadcrumbSchema,
-  buildPageMetadata,
+  buildToolPageMetadata,
   buildWebApplicationSchema,
   serializeJsonLd,
 } from "@/lib/seo";
@@ -35,10 +35,16 @@ export async function generateMetadata({
     };
   }
 
-  return buildPageMetadata({
-    title: `${toolDef.name} — ${siteConfig.name}`,
-    description: toolDef.description,
-    path: toolDef.href,
+  const categoryMeta =
+    toolDef.category === "pdf"
+      ? { label: "PDF Tools", href: "/#pdf-tools" }
+      : toolDef.category === "image"
+        ? { label: "Image Tools", href: "/#image-tools" }
+        : { label: "Smart Tools", href: "/#smart-tools" };
+
+  return buildToolPageMetadata({
+    tool: toolDef,
+    categoryLabel: categoryMeta.label,
   });
 }
 
