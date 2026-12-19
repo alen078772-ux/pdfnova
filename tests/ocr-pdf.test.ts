@@ -1,10 +1,14 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { inflateSync } from "node:zlib";
 import { PDFArray, PDFDocument, PDFRawStream, degrees } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import {
   OCR_LANGUAGE_OPTIONS,
   OCR_LOCAL_CORE_PATH,
+  OCR_LOCAL_LANG_PATH,
   OCR_LOCAL_WORKER_PATH,
+  createBrowserOcrBackend,
   mapOcrBboxToPdfPlacement,
   normalizeTesseractData,
   runOcrPdfBytes,
@@ -288,6 +292,57 @@ describe("OCR PDF processor", () => {
         failingBackend
       )
     ).rejects.toThrow("cancelled");
+  });
+
+  it("bundles local eng/ben/hin OCR assets and reports local-asset errors without misleading network wording", async () => {
+    const publicDir = path.resolve(process.cwd(), "public");
+    expect(existsSync(path.join(publicDir, OCR_LOCAL_WORKER_PATH))).toBe(true);
+    expect(existsSync(path.join(publicDir, OCR_LOCAL_CORE_PATH))).toBe(true);
+    for (const lang of ["eng", "ben", "hin"]) {
+      const trainedDataPath = path.join(
+        publicDir,
+        OCR_LOCAL_LANG_PATH,
+        `${lang}.traineddata.gz`
+      );
+      expect(existsSync(trainedDataPath)).toBe(true);
+    }
+
+    const createWorkerMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("simulated wasm init failure"));
+    vi.doMock("tesseract.js", () => ({
+      createWorker: createWorkerMock,
+    }));
+
+    try {
+      const backend = createBrowserOcrBackend();
+      let caught: unknown;
+      try {
+        await backend.createWorker("ben");
+      } catch (err) {
+        caught = err;
+      }
+
+      expect(caught).toBeInstanceOf(ProcessingError);
+      const message = (caught as Error).message;
+      expect(message).toContain(`bundled local OCR assets for language "ben"`);
+      expect(message).toContain(OCR_LOCAL_LANG_PATH);
+      expect(message).toContain("simulated wasm init failure");
+      expect(message.toLowerCase()).not.toContain("ensure network access");
+      expect(createWorkerMock).toHaveBeenCalledWith(
+        "ben",
+        undefined,
+        expect.objectContaining({
+          workerPath: OCR_LOCAL_WORKER_PATH,
+          corePath: OCR_LOCAL_CORE_PATH,
+          langPath: OCR_LOCAL_LANG_PATH,
+          workerBlobURL: false,
+        })
+      );
+    } finally {
+      vi.doUnmock("tesseract.js");
+      vi.resetModules();
+    }
   });
 });
 

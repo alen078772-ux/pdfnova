@@ -386,7 +386,7 @@ export function createBrowserOcrBackend(): OcrBackend {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         throw new ProcessingError(
-          `Failed to initialize OCR language "${language}". Ensure network access is available on first load to cache language data (${message}).`
+          `Failed to initialize bundled local OCR assets for language "${language}" from ${OCR_LOCAL_LANG_PATH}. Reload the page or verify that the local Tesseract assets are accessible (${message}).`
         );
       }
 
