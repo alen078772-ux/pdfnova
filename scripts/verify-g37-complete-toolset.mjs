@@ -625,13 +625,14 @@ async function runChromeCertification(fixtures) {
 
   await runTool("extract-pdf-pages", async (p) => {
     await p.locator('input[type="file"]').first().setInputFiles(fixtures.pdfTwo);
-    await p.waitForSelector('input[type="checkbox"], button', { timeout: 10000 });
-    await sleep(600);
-    const btn = p.locator("button").filter({ hasText: /Extract/i }).first();
+    const selectAllBtn = p.getByRole("button", { name: /^Select All$/i });
+    await selectAllBtn.waitFor({ state: "visible", timeout: 10000 });
+    await selectAllBtn.click();
+    const btn = p.getByRole("button", { name: /^Extract Pages$/i });
     await btn.waitFor({ state: "visible", timeout: 10000 });
     await btn.click();
     const output = await clickDownload(p);
-    return { ok: (output.kind === "pdf" && output.pages >= 1) || output.kind === "zip", output, fixture: "two-page.pdf" };
+    return { ok: output.kind === "pdf" && output.pages === 2, output, fixture: "two-page.pdf" };
   });
 
   await runTool("rotate-pdf", async (p) => {
@@ -701,7 +702,7 @@ async function runChromeCertification(fixtures) {
   await runTool("watermark-pdf", async (p) => {
     await p.locator('input[type="file"]').first().setInputFiles(fixtures.pdfA);
     await sleep(500);
-    const output = await clickActionAndDownload(p, /Add Watermark|Apply|Watermark/i);
+    const output = await clickActionAndDownload(p, /^Add Watermark$/i);
     return { ok: output.kind === "pdf" && output.pages === 1, output, fixture: "sample-a.pdf" };
   });
 
@@ -721,41 +722,51 @@ async function runChromeCertification(fixtures) {
 
   await runTool("sign-pdf", async (p) => {
     await p.locator('input[type="file"]').first().setInputFiles(fixtures.pdfA);
-    await sleep(1000);
-    const typeTab = p.locator("button").filter({ hasText: /^Type$/i }).first();
-    if (await typeTab.isVisible().catch(() => false)) {
-      await typeTab.click();
-      await sleep(200);
-    }
-    const sigInput = p.locator('input[placeholder*="name" i], input[placeholder*="signature" i], input[type="text"]').first();
-    if (await sigInput.isVisible().catch(() => false)) {
-      await sigInput.fill("KagojKit Tester");
-    }
-    const applyBtn = p.locator("button").filter({ hasText: /Apply Signature|Place|Sign PDF|Add Signature/i }).first();
-    if (await applyBtn.isVisible().catch(() => false)) await applyBtn.click();
-    await sleep(400);
-    const output = await clickDownload(p, 20000);
+    const previewImg = p.locator('img[alt="PDF page 1"]').first();
+    await previewImg.waitFor({ state: "visible", timeout: 15000 });
+    await p.getByRole("tab", { name: /^Type$/i }).click();
+    await p.locator("#typed-sig-input").fill("KagojKit Tester");
+    await p.getByRole("button", { name: /Use Typed Signature/i }).click();
+    await p.getByRole("button", { name: /Place Signature on Page 1/i }).click();
+    await sleep(300);
+    const signBtn = p.getByRole("button", { name: "Sign & Download PDF" });
+    await signBtn.waitFor({ state: "visible", timeout: 10000 });
+    const dl = await captureDownload(p, () => signBtn.click(), 20000);
+    const output = await inspectBuffer(dl.buf, dl.filename);
     return { ok: output.kind === "pdf" && output.pages === 1, output, fixture: "sample-a.pdf" };
   });
 
   await runTool("edit-pdf", async (p) => {
     await p.locator('input[type="file"]').first().setInputFiles(fixtures.pdfA);
-    await sleep(1000);
-    const output = await clickActionAndDownload(p, /Apply|Save|Export/i);
+    const previewImg = p.locator('img[alt="PDF page 1"]').first();
+    await previewImg.waitFor({ state: "visible", timeout: 15000 });
+    await p.getByRole("button", { name: /Add Text/i }).click();
+    const box = await previewImg.boundingBox();
+    if (!box) throw new Error("PDF page 1 preview has no bounding box");
+    await p.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.35);
+    await sleep(300);
+    const output = await clickActionAndDownload(p, /^Export Edited PDF$/i, 25000);
     return { ok: output.kind === "pdf" && output.pages === 1, output, fixture: "sample-a.pdf" };
   });
 
   await runTool("redact-pdf", async (p) => {
     await p.locator('input[type="file"]').first().setInputFiles(fixtures.pdfA);
-    await sleep(1000);
-    const searchInput = p.locator('input[placeholder*="text" i], input[placeholder*="redact" i], input[placeholder*="word" i]').first();
-    if (await searchInput.isVisible().catch(() => false)) {
-      await searchInput.fill("WidgetA");
-    }
-    const findBtn = p.locator("button").filter({ hasText: /Mark|Add|Find|Search/i }).first();
-    if (await findBtn.isVisible().catch(() => false)) await findBtn.click();
+    const previewImg = p.locator('img[alt="PDF page 1"]').first();
+    await previewImg.waitFor({ state: "visible", timeout: 15000 });
+    await previewImg.scrollIntoViewIfNeeded();
+    await sleep(200);
+    const box = await previewImg.boundingBox();
+    if (!box) throw new Error("PDF page 1 preview has no bounding box");
+    await p.mouse.move(box.x + box.width * 0.15, box.y + box.height * 0.15);
+    await p.mouse.down();
+    await p.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.25, { steps: 10 });
+    await sleep(150);
+    await p.mouse.up();
     await sleep(300);
-    const output = await clickActionAndDownload(p, /Apply|Redact|Export/i);
+    const confirmBox = p.locator('input[type="checkbox"]').last();
+    await confirmBox.scrollIntoViewIfNeeded();
+    await confirmBox.check();
+    const output = await clickActionAndDownload(p, /^Apply Permanent Redaction$/i, 25000);
     return { ok: output.kind === "pdf" && output.pages === 1, output, fixture: "sample-a.pdf" };
   });
 
@@ -776,13 +787,20 @@ async function runChromeCertification(fixtures) {
   });
 
   await runTool("pdf-form-creator", async (p) => {
-    await p.locator('input[type="file"]').first().setInputFiles(fixtures.pdfA);
-    await sleep(800);
-    const addFieldBtn = p.locator("button").filter({ hasText: /Add Text|Text Field|Add Field/i }).first();
-    if (await addFieldBtn.isVisible().catch(() => false)) await addFieldBtn.click();
-    await sleep(300);
-    const output = await clickActionAndDownload(p, /Create|Generate|Export|Save/i);
-    return { ok: output.kind === "pdf" && output.pages === 1, output, fixture: "sample-a.pdf" };
+    const createBtn = p.getByRole("button", { name: "Create Form PDF" });
+    await createBtn.waitFor({ state: "visible", timeout: 10000 });
+    await createBtn.click();
+    const dlBtn = p.getByRole("button", { name: "Download Form PDF" });
+    await dlBtn.waitFor({ state: "visible", timeout: 15000 });
+    const dl = await captureDownload(p, () => dlBtn.click(), 15000);
+    const output = await inspectBuffer(dl.buf, dl.filename);
+    const doc = await PDFDocument.load(dl.buf);
+    const acroFields = doc.getForm().getFields().length;
+    return {
+      ok: output.kind === "pdf" && output.pages === 1 && acroFields >= 1,
+      output: { ...output, acroFields },
+      fixture: "blank AcroForm (1 default field)",
+    };
   });
 
   await runTool("compare-pdf", async (p) => {
@@ -875,7 +893,7 @@ async function runChromeCertification(fixtures) {
 
   await runTool("pdf-to-pdfa", async (p) => {
     await p.locator('input[type="file"]').first().setInputFiles(fixtures.pdfA);
-    const output = await clickActionAndDownload(p, /Convert|Prepare|Archive/i, 30000);
+    const output = await clickActionAndDownload(p, /Generate PDF\/A-Compatible Output/i, 30000);
     return { ok: output.kind === "pdf" && output.pages === 1, output, fixture: "sample-a.pdf" };
   });
 
@@ -893,7 +911,7 @@ async function runChromeCertification(fixtures) {
 
   await runTool("compress-pdf-kb", async (p) => {
     await p.locator('input[type="file"]').first().setInputFiles(fixtures.pdfTwo);
-    const output = await clickActionAndDownload(p, /Compress/i, 30000);
+    const output = await clickActionAndDownload(p, /^Compress PDF$/i, 30000);
     return { ok: output.kind === "pdf" && output.pages === 2, output, fixture: "two-page.pdf" };
   });
 
