@@ -59,7 +59,7 @@ export function BatchModeSwitch({
         disabled={disabled}
         onClick={() => onChange("single")}
         className={cn(
-          "rounded-lg px-3.5 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50",
+          "rounded-lg px-3.5 py-1.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
           mode === "single"
             ? "bg-background text-foreground shadow-xs"
             : "text-muted-foreground hover:text-foreground"
@@ -74,7 +74,7 @@ export function BatchModeSwitch({
         disabled={disabled}
         onClick={() => onChange("batch")}
         className={cn(
-          "rounded-lg px-3.5 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50",
+          "rounded-lg px-3.5 py-1.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
           mode === "batch"
             ? "bg-background text-foreground shadow-xs"
             : "text-muted-foreground hover:text-foreground"
@@ -288,7 +288,7 @@ export function BatchQueueWorkspace({
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900 dark:text-emerald-200">
-        <ShieldCheck className="h-4 w-4 shrink-0" />
+        <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span>
           Batch Mode ({toolName}): All {items.length > 0 ? `${items.length} ` : ""}files are processed locally in your browser (concurrency {concurrency}) and packaged into a ZIP without any server uploads.
         </span>
@@ -334,7 +334,7 @@ export function BatchQueueWorkspace({
             : "border-border bg-muted/20 hover:border-primary/60 hover:bg-muted/30"
         )}
       >
-        <Upload className="h-7 w-7 text-primary" />
+        <Upload className="h-7 w-7 text-primary" aria-hidden="true" />
         <p className="text-sm font-medium text-foreground">
           Drop multiple files here or click to add to batch queue
         </p>
@@ -368,7 +368,7 @@ export function BatchQueueWorkspace({
           role="alert"
           className="flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
         >
-          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{batchError}</span>
         </div>
       )}
@@ -407,7 +407,7 @@ export function BatchQueueWorkspace({
                   onClick={handleStart}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-xs hover:opacity-95 sm:text-sm"
                 >
-                  <Play className="h-3.5 w-3.5" />
+                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
                   {isPaused ? "Resume Batch" : "Start Batch"}
                 </button>
               )}
@@ -418,7 +418,7 @@ export function BatchQueueWorkspace({
                   onClick={handlePause}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-medium hover:bg-muted sm:text-sm"
                 >
-                  <Pause className="h-3.5 w-3.5" />
+                  <Pause className="h-3.5 w-3.5" aria-hidden="true" />
                   Pause
                 </button>
               )}
@@ -429,7 +429,7 @@ export function BatchQueueWorkspace({
                   onClick={handleResume}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground sm:text-sm"
                 >
-                  <Play className="h-3.5 w-3.5" />
+                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
                   Resume
                 </button>
               )}
@@ -440,7 +440,7 @@ export function BatchQueueWorkspace({
                   onClick={handleCancel}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2 text-xs font-medium text-destructive hover:bg-destructive/15 sm:text-sm"
                 >
-                  <XCircle className="h-3.5 w-3.5" />
+                  <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                   Cancel
                 </button>
               )}
@@ -451,7 +451,7 @@ export function BatchQueueWorkspace({
                   onClick={handleRetryFailed}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-900 hover:bg-amber-500/20 dark:text-amber-200 sm:text-sm"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   Retry Failed
                 </button>
               )}
@@ -465,12 +465,12 @@ export function BatchQueueWorkspace({
                 >
                   {zipProgress !== null ? (
                     <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                       Zipping ({zipProgress}%)...
                     </>
                   ) : (
                     <>
-                      <FolderArchive className="h-3.5 w-3.5" />
+                      <FolderArchive className="h-3.5 w-3.5" aria-hidden="true" />
                       Download All as ZIP ({summary.completed})
                     </>
                   )}
@@ -482,7 +482,7 @@ export function BatchQueueWorkspace({
                 onClick={handleClearAll}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground sm:text-sm"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 Clear
               </button>
             </div>
@@ -543,17 +543,24 @@ export function BatchQueueWorkspace({
                       )}
                     >
                       {item.status === "completed" && (
-                        <CheckCircle2 className="h-3 w-3" />
+                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                       )}
                       {item.status === "processing" && (
-                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
                       )}
                       {item.status}
                     </span>
                   </div>
 
                   {item.status === "processing" && (
-                    <div className="h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-muted">
+                    <div
+                      role="progressbar"
+                      aria-label={`Progress for ${item.sourceFilename}`}
+                      aria-valuenow={item.progress}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      className="h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-muted"
+                    >
                       <div
                         className="h-full bg-blue-600 transition-all"
                         style={{ width: `${item.progress}%` }}
@@ -562,7 +569,9 @@ export function BatchQueueWorkspace({
                   )}
 
                   {item.error && (
-                    <p className="text-xs text-destructive">{item.error}</p>
+                    <p role="alert" className="text-xs text-destructive">
+                      {item.error}
+                    </p>
                   )}
 
                   {item.outputFilename && (
@@ -580,7 +589,7 @@ export function BatchQueueWorkspace({
                       aria-label={`Download ${item.outputFilename ?? item.sourceFilename}`}
                       className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium hover:bg-muted"
                     >
-                      <Download className="h-3.5 w-3.5" />
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
                       Save
                     </button>
                   )}
@@ -591,7 +600,7 @@ export function BatchQueueWorkspace({
                     aria-label={`Remove ${item.sourceFilename} from queue`}
                     className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
                   >
-                    <X className="h-4 w-4" />
+                    <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               </li>
@@ -602,7 +611,7 @@ export function BatchQueueWorkspace({
 
       {items.length === 0 && (
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Archive className="h-3.5 w-3.5 shrink-0" />
+          <Archive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>
             Add 2 or more files above to process them together and download a
             single ZIP archive with a manifest.

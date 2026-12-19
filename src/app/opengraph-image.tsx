@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { getToolsByCategory } from "@/config/tools";
 
 export const alt = "KagojKit — Your Files. Your Tools. Your Privacy.";
 export const size = {
@@ -11,6 +12,10 @@ export const contentType = "image/png";
  * Generates the 1200x630 Open Graph / Twitter social preview card for KagojKit.
  */
 export default function OpenGraphImage() {
+  const pdfCount = getToolsByCategory("pdf").length;
+  const imageCount = getToolsByCategory("image").length;
+  const smartCount = getToolsByCategory("smart").length;
+
   return new ImageResponse(
     (
       <div
@@ -123,7 +128,7 @@ export default function OpenGraphImage() {
               border: "1px solid #a7f3d0",
             }}
           >
-            10 PDF Tools
+            {pdfCount} PDF Tools
           </span>
           <span
             style={{
@@ -133,7 +138,7 @@ export default function OpenGraphImage() {
               border: "1px solid #a7f3d0",
             }}
           >
-            3 Image Tools
+            {imageCount} Image Tools
           </span>
           <span
             style={{
@@ -143,7 +148,7 @@ export default function OpenGraphImage() {
               border: "1px solid #a7f3d0",
             }}
           >
-            5 Smart Tools
+            {smartCount} Smart Tools
           </span>
         </div>
       </div>
