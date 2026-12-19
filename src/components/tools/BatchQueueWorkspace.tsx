@@ -118,6 +118,15 @@ export function BatchQueueWorkspace({
   const itemsRef = useRef<BatchQueueItem[]>([]);
   const isPausedRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const pendingDownloadsRef = useRef<Map<string, number>>(new Map());
+
+  const scheduleUrlRevocation = useCallback((url: string, delayMs = 10_000) => {
+    const timer = window.setTimeout(() => {
+      pendingDownloadsRef.current.delete(url);
+      URL.revokeObjectURL(url);
+    }, delayMs);
+    pendingDownloadsRef.current.set(url, timer);
+  }, []);
 
   useEffect(() => {
     itemsRef.current = items;
@@ -128,8 +137,14 @@ export function BatchQueueWorkspace({
   }, [isPaused]);
 
   useEffect(() => {
+    const pendingDownloads = pendingDownloadsRef.current;
     return () => {
       abortControllerRef.current?.abort();
+      for (const [url, timer] of pendingDownloads.entries()) {
+        window.clearTimeout(timer);
+        URL.revokeObjectURL(url);
+      }
+      pendingDownloads.clear();
     };
   }, []);
 
@@ -236,7 +251,7 @@ export function BatchQueueWorkspace({
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    scheduleUrlRevocation(url, 10_000);
   };
 
   const handleDownloadZip = async () => {
@@ -257,7 +272,7 @@ export function BatchQueueWorkspace({
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      scheduleUrlRevocation(url, 10_000);
     } catch (err) {
       setBatchError(getErrorMessage(err, "Failed to build ZIP archive."));
     } finally {

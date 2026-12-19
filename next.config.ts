@@ -3,6 +3,11 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   turbopack: {
+    resolveAlias: {
+      jszip: {
+        browser: "jszip/dist/jszip.min.js",
+      },
+    },
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
