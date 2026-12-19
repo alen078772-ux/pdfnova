@@ -1,0 +1,107 @@
+name: KagojKit Preview Deployment
+
+on:
+  push:
+    branches:
+      - rebrand/kagojkit
+
+concurrency:
+  group: kagojkit-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  NODE_VERSION: '26'
+  VERCEL_CLI_VERSION: '69.5.1'
+
+jobs:
+  quality-gates:
+    name: Quality Gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit/integration tests
+        run: npm test
+
+      - name: Run linter
+        run: npm run lint
+
+      - name: Generate Next.js types
+        run: npx next typegen
+
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+
+      - name: Production build
+        run: npm run build
+
+      - name: Git diff check
+        run: git diff --check
+
+      - name: Security audit (all)
+        run: npm audit
+
+      - name: Security audit (production only)
+        run: npm audit --omit=dev
+
+  preview-deploy:
+    name: Deploy Vercel Preview
+    needs: quality-gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.ref == 'refs/heads/rebrand/kagojkit'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel@${{ env.VERCEL_CLI_VERSION }}
+
+      - name: Pull Vercel Preview environment
+        run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Build Vercel Preview
+        run: vercel build --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Deploy Vercel Preview (prebuilt)
+        id: deploy
+        run: |
+          URL=$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }})
+          echo "preview_url=$URL" >> $GITHUB_OUTPUT
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+      - name: Verify Preview deployment
+        if: steps.deploy.outputs.preview_url != ''
+        run: |
+          echo "Preview deployed to: ${{ steps.deploy.outputs.preview_url }}"
+          # Validate it's a preview URL (not production)
+          if [[ "${{ steps.deploy.outputs.preview_url }}" == *"vercel.app"* ]] && [[ "${{ steps.deploy.outputs.preview_url }}" != *"kagojkit.in"* ]]; then
+            echo "✅ Confirmed: Preview deployment (vercel.app domain)"
+          else
+            echo "⚠️ Warning: Unexpected deployment URL format"
+          fi
