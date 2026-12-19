@@ -250,14 +250,28 @@ export function ExportPanel({
 
       {pdfUrl ? (
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-muted-foreground">
-            Generated PDF Preview
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-muted-foreground">
+              Generated PDF Preview
+            </p>
+            <a
+              href={pdfUrl}
+              target="_blank"
+              rel="noopener"
+              className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+            >
+              Open PDF in New Tab
+            </a>
+          </div>
           <iframe
             src={pdfUrl}
             title="Exported PDF preview"
             className="h-96 w-full rounded-xl border border-border bg-white"
           />
+          <p className="text-[11px] text-muted-foreground">
+            On iOS Safari, inline PDF previews may show only the first page — use{" "}
+            <span className="font-medium">Open PDF in New Tab</span> for the full multi-page viewer.
+          </p>
         </div>
       ) : null}
 

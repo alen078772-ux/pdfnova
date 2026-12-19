@@ -204,16 +204,22 @@ export async function convertWebpOrHeicFile(
   }
 
   const originalFormat = detectSourceFormatLabel(file);
-  let decodableFile: File = file;
+  let decoded;
 
   if (isHeicFile(file)) {
-    const pngBlob = await decodeHeicToBlob(file);
-    decodableFile = new File([pngBlob], `${file.name}.png`, {
-      type: "image/png",
-    });
+    // Prefer native HEIC decoding (macOS/iOS Safari) to avoid unnecessary WASM memory overhead.
+    try {
+      decoded = await decodeImageFile(file);
+    } catch {
+      const pngBlob = await decodeHeicToBlob(file);
+      const decodableFile = new File([pngBlob], `${file.name}.png`, {
+        type: "image/png",
+      });
+      decoded = await decodeImageFile(decodableFile);
+    }
+  } else {
+    decoded = await decodeImageFile(file);
   }
-
-  const decoded = await decodeImageFile(decodableFile);
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, decoded.width);
   canvas.height = Math.max(1, decoded.height);
