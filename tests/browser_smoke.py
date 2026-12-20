@@ -32,14 +32,16 @@ ALL_TOOL_ROUTES = [
     "/repair-pdf",
     "/ocr-pdf",
     "/html-to-pdf",
-    
-    # Office Conversion Tools
     "/pdf-to-word",
     "/word-to-pdf",
     "/pdf-to-excel",
     "/excel-to-pdf",
     "/pdf-to-powerpoint",
     "/powerpoint-to-pdf",
+    "/pdf-to-pdfa",
+    "/fill-pdf-forms",
+    "/flatten-pdf",
+    "/pdf-form-creator",
     
     # Image Tools
     "/resize-image-kb",
