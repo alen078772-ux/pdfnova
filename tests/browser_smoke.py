@@ -9,6 +9,7 @@ from playwright.sync_api import sync_playwright
 BASE_URL = os.environ.get("KAGOJKIT_TEST_URL", "http://localhost:3108")
 
 ALL_TOOL_ROUTES = [
+    # PDF Tools
     "/merge-pdf",
     "/split-pdf",
     "/extract-pdf-pages",
@@ -22,14 +23,32 @@ ALL_TOOL_ROUTES = [
     "/unlock-pdf",
     "/watermark-pdf",
     "/page-numbers",
+    "/crop-pdf",
+    "/compress-pdf-kb",
+    "/sign-pdf",
+    "/edit-pdf",
+    "/redact-pdf",
+    "/compare-pdf",
+    "/repair-pdf",
+    "/ocr-pdf",
+    "/html-to-pdf",
+    
+    # Office Conversion Tools
+    "/pdf-to-word",
+    "/word-to-pdf",
+    "/pdf-to-excel",
+    "/excel-to-pdf",
+    "/pdf-to-powerpoint",
+    "/powerpoint-to-pdf",
+    
+    # Image Tools
     "/resize-image-kb",
     "/image-converter",
-    "/webp-heic-converter",
-    "/compress-pdf-kb",
     "/photo-signature-maker",
     "/id-card-combiner",
     "/passport-photo-sheet",
     "/exam-photo-maker",
+    "/webp-heic-converter",
 ]
 
 MINIMAL_PDF = (
@@ -140,7 +159,8 @@ def main() -> int:
             assert page.get_by_role("heading", level=1, name=heading).is_visible()
         print("PASS: Privacy Policy and Terms of Service pages render")
 
-        # 5. All 18 tool routes return HTTP 200, render h1, and have valid JSON-LD
+        # 5. All tool routes return HTTP 200, render h1, and have valid JSON-LD
+        tool_count = 0
         for route in ALL_TOOL_ROUTES:
             r = page.goto(f"{BASE_URL}{route}", wait_until="domcontentloaded")
             assert r is not None and r.status == 200, f"{route} returned {r}"
@@ -150,7 +170,8 @@ def main() -> int:
             for raw in ld_scripts:
                 parsed = json.loads(raw)
                 assert "@type" in parsed
-        print(f"PASS: All {len(ALL_TOOL_ROUTES)} tool routes returned HTTP 200, rendered h1, and had valid JSON-LD")
+            tool_count += 1
+        print(f"PASS: All {tool_count} tool routes returned HTTP 200, rendered h1, and had valid JSON-LD")
 
         # 6. Upload empty state, invalid file type, real merge + download UI, and reset on /merge-pdf
         page.goto(f"{BASE_URL}/merge-pdf", wait_until="networkidle")
