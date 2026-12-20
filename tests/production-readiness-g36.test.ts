@@ -88,6 +88,7 @@ describe("Phase G.36 Production Readiness Audit", () => {
       allow: "/",
       disallow: [
         "/offline",
+        "/favicon.ico",
         "/[tool]/*/process*",
         "/[tool]/*/download*",
         "/[tool]/*/blob*",

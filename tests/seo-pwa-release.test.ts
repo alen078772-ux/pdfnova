@@ -58,6 +58,7 @@ describe("SEO & Sitemap completeness", () => {
       allow: "/",
       disallow: [
         "/offline",
+        "/favicon.ico",
         "/[tool]/*/process*",
         "/[tool]/*/download*",
         "/[tool]/*/blob*",

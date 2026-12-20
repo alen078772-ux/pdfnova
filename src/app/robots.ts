@@ -8,6 +8,7 @@ export default function robots(): MetadataRoute.Robots {
       allow: "/",
       disallow: [
         "/offline",
+        "/favicon.ico",
         "/[tool]/*/process*",
         "/[tool]/*/download*",
         "/[tool]/*/blob*",
