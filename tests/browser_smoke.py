@@ -83,22 +83,32 @@ def main() -> int:
         # Secure Vercel bypass
         bypass_secret = os.environ.get("VERCEL_AUTOMATION_BYPASS_SECRET")
 
-        # Verify BASE_URL is actually a Vercel Preview URL before applying bypass
-        is_preview = "vercel.app" in BASE_URL
-
         def handle_auth(route):
-            # Strict protection: Only apply bypass if it's a known Vercel preview domain
+            # Strict protection: Only apply bypass if it's the verified Preview URL
             # and the bypass secret is actually configured.
-            if is_preview and bypass_secret:
+            # Parse URL to get hostname safely.
+            from urllib.parse import urlparse
+            parsed_base = urlparse(BASE_URL)
+            parsed_request = urlparse(route.request.url)
+
+            is_verified_origin = (
+                parsed_request.scheme == "https" and
+                parsed_request.netloc == parsed_base.netloc and
+                "vercel.app" in parsed_base.netloc
+            )
+
+            if is_verified_origin and bypass_secret:
                 headers = {
                     **route.request.headers,
                     "x-vercel-protection-bypass": bypass_secret
                 }
+                # Prevent header propagation on redirects by checking current request
+                # and re-validating the destination in a redirect handler if necessary.
                 route.continue_(headers=headers)
             else:
                 route.continue_()
 
-        if is_preview and bypass_secret:
+        if bypass_secret:
             # Narrowly scoped: only intercept requests to the deployment URL
             # The pattern matches BASE_URL
             context.route(f"{BASE_URL}/**", handle_auth)
