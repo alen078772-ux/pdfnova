@@ -16,6 +16,8 @@ permissions:
 env:
   NODE_VERSION: '26'
   VERCEL_CLI_VERSION: '69.5.1'
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
 
 jobs:
   quality-gates:
@@ -82,15 +84,15 @@ jobs:
         run: npm install -g vercel@${{ env.VERCEL_CLI_VERSION }}
 
       - name: Pull Vercel Preview environment
-        run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }}
+        run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }} --org=${{ env.VERCEL_ORG_ID }} --project=${{ env.VERCEL_PROJECT_ID }}
 
       - name: Build Vercel Preview
-        run: vercel build --token=${{ secrets.VERCEL_TOKEN }}
+        run: vercel build --token=${{ secrets.VERCEL_TOKEN }} --org=${{ env.VERCEL_ORG_ID }} --project=${{ env.VERCEL_PROJECT_ID }}
 
       - name: Deploy Vercel Preview (prebuilt)
         id: deploy
         run: |
-          URL=$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }})
+          URL=$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }} --org=${{ env.VERCEL_ORG_ID }} --project=${{ env.VERCEL_PROJECT_ID }})
           echo "preview_url=$URL" >> $GITHUB_OUTPUT
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -105,3 +107,11 @@ jobs:
           else
             echo "⚠️ Warning: Unexpected deployment URL format"
           fi
+
+      - name: HTTP health check
+        if: steps.deploy.outputs.preview_url != ''
+        run: |
+          PREVIEW_URL="${{ steps.deploy.outputs.preview_url }}"
+          echo "Checking: $PREVIEW_URL"
+          curl -f -s -o /dev/null -w "%{http_code}" "$PREVIEW_URL" | grep -q "200" && echo "✅ Homepage returns 200" || echo "❌ Homepage check failed"
+          curl -f -s -o /dev/null -w "%{http_code}" "$PREVIEW_URL/merge-pdf" | grep -q "200" && echo "✅ Tool route returns 200" || echo "❌ Tool route check failed"
