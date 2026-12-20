@@ -61,6 +61,29 @@ def main() -> int:
         context = browser.new_context(viewport={"width": 1280, "height": 800})
         page = context.new_page()
 
+        # Secure Vercel bypass
+        bypass_secret = os.environ.get("VERCEL_AUTOMATION_BYPASS_SECRET")
+
+        # Verify BASE_URL is actually a Vercel Preview URL before applying bypass
+        is_preview = "vercel.app" in BASE_URL
+
+        def handle_auth(route):
+            # Strict protection: Only apply bypass if it's a known Vercel preview domain
+            # and the bypass secret is actually configured.
+            if is_preview and bypass_secret:
+                headers = {
+                    **route.request.headers,
+                    "x-vercel-protection-bypass": bypass_secret
+                }
+                route.continue_(headers=headers)
+            else:
+                route.continue_()
+
+        if is_preview and bypass_secret:
+            # Narrowly scoped: only intercept requests to the deployment URL
+            # The pattern matches BASE_URL
+            context.route(f"{BASE_URL}/**", handle_auth)
+
         console_errors: list[str] = []
         page_errors: list[str] = []
         external_requests: list[str] = []

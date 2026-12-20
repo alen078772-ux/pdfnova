@@ -126,10 +126,11 @@ jobs:
             echo "⚠️ Warning: Unexpected deployment URL format"
           fi
 
-      - name: HTTP health check
+      - name: Run browser smoke tests
         if: steps.deploy.outputs.preview_url != ''
         run: |
-          PREVIEW_URL="${{ steps.deploy.outputs.preview_url }}"
-          echo "Checking: $PREVIEW_URL"
-          curl -f -s -o /dev/null -w "%{http_code}" "$PREVIEW_URL" | grep -q "200" && echo "✅ Homepage returns 200" || echo "❌ Homepage check failed"
-          curl -f -s -o /dev/null -w "%{http_code}" "$PREVIEW_URL/merge-pdf" | grep -q "200" && echo "✅ Tool route returns 200" || echo "❌ Tool route check failed"
+          pip install playwright
+          playwright install chromium
+          export KAGOJKIT_TEST_URL="${{ steps.deploy.outputs.preview_url }}"
+          export VERCEL_AUTOMATION_BYPASS_SECRET="${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}"
+          python3 tests/browser_smoke.py
