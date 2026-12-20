@@ -4,6 +4,12 @@ on:
   push:
     branches:
       - rebrand/kagojkit
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: 'Reason for manual dispatch'
+        required: false
+        default: 'Manual preview deployment'
 
 concurrency:
   group: kagojkit-preview-${{ github.ref }}
@@ -16,7 +22,6 @@ permissions:
 env:
   NODE_VERSION: '26'
   VERCEL_CLI_VERSION: '69.5.1'
-  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
   VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
 
 jobs:
@@ -66,7 +71,7 @@ jobs:
     needs: quality-gates
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: github.ref == 'refs/heads/rebrand/kagojkit'
+    if: github.ref == 'refs/heads/rebrand/kagojkit' || github.event_name == 'workflow_dispatch'
     steps:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -83,16 +88,29 @@ jobs:
       - name: Install Vercel CLI
         run: npm install -g vercel@${{ env.VERCEL_CLI_VERSION }}
 
+      - name: Validate Vercel secrets
+        id: secrets
+        run: |
+          if [[ -z "${{ secrets.VERCEL_TOKEN }}" ]] || [[ -z "${{ secrets.VERCEL_PROJECT_ID }}" ]]; then
+            echo "::error::Vercel secrets (VERCEL_TOKEN, VERCEL_PROJECT_ID) not configured"
+            echo "deploy=false" >> $GITHUB_OUTPUT
+          else
+            echo "deploy=true" >> $GITHUB_OUTPUT
+          fi
+
       - name: Pull Vercel Preview environment
-        run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }} --org=${{ env.VERCEL_ORG_ID }} --project=${{ env.VERCEL_PROJECT_ID }}
+        if: steps.secrets.outputs.deploy == 'true'
+        run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }} --project=${{ env.VERCEL_PROJECT_ID }}
 
       - name: Build Vercel Preview
-        run: vercel build --token=${{ secrets.VERCEL_TOKEN }} --org=${{ env.VERCEL_ORG_ID }} --project=${{ env.VERCEL_PROJECT_ID }}
+        if: steps.secrets.outputs.deploy == 'true'
+        run: vercel build --token=${{ secrets.VERCEL_TOKEN }} --project=${{ env.VERCEL_PROJECT_ID }} --environment=preview
 
       - name: Deploy Vercel Preview (prebuilt)
+        if: steps.secrets.outputs.deploy == 'true'
         id: deploy
         run: |
-          URL=$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }} --org=${{ env.VERCEL_ORG_ID }} --project=${{ env.VERCEL_PROJECT_ID }})
+          URL=$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }} --project=${{ env.VERCEL_PROJECT_ID }})
           echo "preview_url=$URL" >> $GITHUB_OUTPUT
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
