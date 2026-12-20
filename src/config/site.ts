@@ -22,17 +22,49 @@ function resolveSupportEmail(): string | null {
   return raw;
 }
 
+/**
+ * Validates and resolves the site URL from environment variable.
+ * Returns the canonical production URL as a safe fallback for any invalid/empty input.
+ * 
+ * Handles: undefined, empty, whitespace-only, malformed, protocol-only, and valid URLs.
+ */
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function resolveSiteUrl(): string {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  if (explicit) {
-    const cleaned = explicit.replace(/\/+$/, "");
-    // Enforce canonical https://kagojkit.in if configured with http:// or www.
-    if (/^https?:\/\/(www\.)?kagojkit\.in$/i.test(cleaned)) {
-      return "https://kagojkit.in";
-    }
-    return cleaned;
+  
+  // Handle undefined, empty, or whitespace-only values
+  if (!explicit) {
+    return "https://kagojkit.in";
   }
-  return "https://kagojkit.in";
+  
+  // Handle protocol-less Vercel hostnames (e.g., "my-project.vercel.app")
+  // These need http:// prefixed for URL parsing
+  const protocolledUrl = explicit.startsWith("//") 
+    ? `https:${explicit}` 
+    : (explicit.startsWith("http") ? explicit : `https://${explicit}`);
+  
+  // Validate the URL - if invalid, fall back to production
+  if (!isValidHttpUrl(protocolledUrl)) {
+    return "https://kagojkit.in";
+  }
+  
+  const url = new URL(protocolledUrl);
+  
+  // For kagojkit.in domain (with or without www.), enforce canonical HTTPS
+  if (/^https?:\/\/(www\.)?kagojkit\.in$/i.test(explicit)) {
+    return "https://kagojkit.in";
+  }
+  
+  // Return the validated URL with protocol
+  return url.toString();
 }
 
 /**
