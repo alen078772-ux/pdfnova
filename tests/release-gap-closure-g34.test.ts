@@ -25,7 +25,9 @@ describe("Phase G.34 — Final Release Gap Closure Regressions", () => {
     expect(config).toContain("'wasm-unsafe-eval'");
     expect(config).not.toContain("'unsafe-eval'");
     expect(config).toContain("object-src 'none'");
-    expect(config).toContain("frame-ancestors 'none'");
+    // 'self' blob: (Phase G.48) — WebKit/Safari blob-preview fix; still no external framing.
+    expect(config).toContain("frame-ancestors 'self' blob:");
+    expect(config).not.toContain("frame-ancestors 'none'");
     expect(config).toContain('browser: "jszip/dist/jszip.min.js"');
   });
 

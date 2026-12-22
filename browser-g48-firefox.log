@@ -1,0 +1,8 @@
+======================================================================
+KagojKit Phase G.48 - Production Launch Readiness Browser Tests
+======================================================================
+Base URL: http://localhost:3108
+Bypass Secret: NOT SET
+Browser: firefox | Quick routes only: True
+Tool Routes to Test: 39
+======================================================================

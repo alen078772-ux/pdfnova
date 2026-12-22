@@ -162,5 +162,18 @@ jobs:
           KAGOJKIT_SMOKE_SUMMARY_JSON: browser-smoke-summary.json
         run: |
           python3 -m pip install --disable-pip-version-check "playwright==${PLAYWRIGHT_PYTHON_VERSION}"
-          python3 -m playwright install chromium
-          python3 tests/browser_smoke.py
+          python3 -m playwright install --with-deps chromium
+          # Pin the bypass handler to the exact Preview deployment hostname.
+          EXPECTED_HOST=$(python3 -c "import os; from urllib.parse import urlparse; print(urlparse(os.environ['KAGOJKIT_TEST_URL']).hostname or '')")
+          export KAGOJKIT_VERCEL_EXPECTED_HOSTNAME="$EXPECTED_HOST"
+          python3 -u tests/browser_smoke.py
+
+      - name: Publish sanitized browser test summary
+        if: always() && steps.deploy.outputs.preview_url != ''
+        # actions/upload-artifact v5.0.0 (Node 24 runtime; immutable SHA verified via GitHub API in G.48)
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: kagojkit-browser-smoke-summary
+          path: browser-smoke-summary.json
+          if-no-files-found: ignore
+          retention-days: 14

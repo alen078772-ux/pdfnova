@@ -48,3 +48,7 @@ browser-smoke-summary.json
 browser-g48-local.log
 dev-server.log
 dev-server.err.log
+
+# Phase G.48 local verification artifacts
+g48-server.log
+g48-performance-report.json

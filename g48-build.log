@@ -1,0 +1,48 @@
+
+> kagojkit@0.1.0 build
+> next build
+
+▲ Next.js 16.5.0 (Turbopack)
+✓ Running next.config.ts took 68ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 18.5s
+  Running TypeScript ...
+  Finished TypeScript in 30.4s ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/58) ...
+  Generating static pages using 3 workers (14/58) 
+  Generating static pages using 3 workers (28/58) 
+  Generating static pages using 3 workers (43/58) 
+✓ Generating static pages using 3 workers (58/58) in 5.5s
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├   /[tool]
+│ ├ ● /merge-pdf
+│ ├ ● /split-pdf
+│ ├ ● /extract-pdf-pages
+│ └ ● [+36 more paths]
+├ ○ /about
+├ ƒ /ads.txt
+├ ○ /contact
+├ ○ /document-studio
+├ ○ /donate
+├ ○ /help
+├ ○ /manifest.webmanifest
+├ ○ /offline
+├ ○ /opengraph-image
+├ ○ /privacy
+├ ○ /robots.txt
+├ ○ /sitemap.xml
+├ ○ /software
+├ ○ /terms
+└ ○ /tutorials
+
+
+○  (Static)   prerendered as static content
+●  (SSG)      prerendered as static HTML (uses generateStaticParams)
+ƒ  (Dynamic)  server-rendered on demand
+

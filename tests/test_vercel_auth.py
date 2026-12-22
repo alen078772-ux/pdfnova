@@ -127,6 +127,28 @@ class TestRedirectSafety(unittest.TestCase):
         handler(secret=None).handle_route(route)
         self.assertNotIn(BYPASS_HEADER, route.continued_headers)
 
+    def test_same_origin_then_cross_origin_redirect_chain(self):
+        # Hop 1: same-origin redirect keeps the secret.
+        hop1 = FakeRoute(BASE + "/old", {})
+        handler().handle_route(hop1)
+        self.assertEqual(hop1.continued_headers.get(BYPASS_HEADER), SECRET)
+        # Playwright persists header overrides into hop 2 (cross-origin):
+        # the handler must strip the persisted header.
+        hop2 = FakeRoute(
+            "https://external-site.example/landing",
+            {BYPASS_HEADER: hop1.continued_headers[BYPASS_HEADER]},
+        )
+        handler().handle_route(hop2)
+        self.assertNotIn(BYPASS_HEADER, hop2.continued_headers)
+
+    def test_vercel_app_lookalike_with_slug_prefix_rejected(self):
+        self.assertFalse(
+            handler().is_target_allowed("https://kagojkit.vercel.app.evil.example/x")
+        )
+        self.assertFalse(
+            handler().is_target_allowed("https://kagojkit-abc123-team.vercel.app:444/x")
+        )
+
 
 class TestBaseValidation(unittest.TestCase):
     def assertBaseRejected(self, base):

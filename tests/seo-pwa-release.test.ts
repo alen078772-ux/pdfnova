@@ -82,7 +82,10 @@ describe("SEO & Sitemap completeness", () => {
     expect(nextConfigSrc).toContain("Referrer-Policy");
     expect(nextConfigSrc).toContain("Permissions-Policy");
     expect(nextConfigSrc).toContain("object-src 'none'");
-    expect(nextConfigSrc).toContain("frame-ancestors 'none'");
+    // 'self' blob: (not 'none') so WebKit/Safari allows the same-origin
+    // blob: PDF-preview iframe in Document Studio; external origins remain denied.
+    expect(nextConfigSrc).toContain("frame-ancestors 'self' blob:");
+    expect(nextConfigSrc).not.toContain("frame-ancestors 'none'");
     expect(nextConfigSrc).toContain("worker-src 'self' blob:");
     expect(nextConfigSrc).toContain("'wasm-unsafe-eval'");
   });
