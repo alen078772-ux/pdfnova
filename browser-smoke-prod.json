@@ -1,0 +1,778 @@
+{
+  "functional": [
+    {
+      "tool": "merge-pdf",
+      "route": "/merge-pdf",
+      "status": "PASS",
+      "details": [
+        "PASS: Merge button disabled with no files",
+        "PASS: Invalid file type rejected",
+        "PASS: Merge button enabled with 2 PDFs",
+        "PASS: Download valid - Valid PDF (1000 bytes)",
+        "PASS: Reset clears files and disables button"
+      ]
+    },
+    {
+      "tool": "split-pdf",
+      "route": "/split-pdf",
+      "status": "PASS",
+      "details": [
+        "PASS: Split mode selectable",
+        "PASS: Page range input works",
+        "PASS: Download valid - Valid PDF (744 bytes)"
+      ]
+    },
+    {
+      "tool": "extract-pdf-pages",
+      "route": "/extract-pdf-pages",
+      "status": "PASS",
+      "details": [
+        "PASS: selected page 1 for extraction",
+        "PASS: output - Valid PDF (753 bytes)"
+      ]
+    },
+    {
+      "tool": "rotate-pdf",
+      "route": "/rotate-pdf",
+      "status": "PASS",
+      "details": [
+        "PASS: Rotation angle selectable",
+        "PASS: Scope selectable",
+        "PASS: Download valid - Valid PDF (747 bytes)"
+      ]
+    },
+    {
+      "tool": "delete-pdf-pages",
+      "route": "/delete-pdf-pages",
+      "status": "PASS",
+      "details": [
+        "PASS: Page range input works",
+        "PASS: Download valid - Valid PDF (749 bytes)"
+      ]
+    },
+    {
+      "tool": "organize-pdf",
+      "route": "/organize-pdf",
+      "status": "PASS",
+      "details": [
+        "Uploaded fixture(s): ['sample-2.pdf']",
+        "Clicked action button matching /Export Organized PDF/",
+        "PASS: output validation - Valid PDF (875 bytes)",
+        "PASS: repeat processing - Valid PDF (876 bytes)"
+      ]
+    },
+    {
+      "tool": "pdf-metadata-editor",
+      "route": "/pdf-metadata-editor",
+      "status": "PASS",
+      "details": [
+        "PASS: Metadata title field editable",
+        "PASS: Download valid - Valid PDF (690 bytes)"
+      ]
+    },
+    {
+      "tool": "pdf-to-jpg",
+      "route": "/pdf-to-jpg",
+      "status": "PASS",
+      "details": [
+        "PASS: Scale selectable",
+        "PASS: Download valid - Valid JPG (19599 bytes)"
+      ]
+    },
+    {
+      "tool": "jpg-to-pdf",
+      "route": "/jpg-to-pdf",
+      "status": "PASS",
+      "details": [
+        "PASS: Page size selectable",
+        "PASS: Download valid - Valid PDF (1716 bytes)"
+      ]
+    },
+    {
+      "tool": "protect-pdf",
+      "route": "/protect-pdf",
+      "status": "PASS",
+      "details": [
+        "PASS: Password input works",
+        "PASS: Password confirmation works",
+        "PASS: Download valid - Valid PDF (954 bytes)"
+      ]
+    },
+    {
+      "tool": "unlock-pdf",
+      "route": "/unlock-pdf",
+      "status": "PASS",
+      "details": [
+        "Arrange: protected fixture created (Valid PDF, 954 bytes)",
+        "PASS: unlocked output - Valid PDF (20859 bytes)",
+        "PASS: wrong password rejected with alert"
+      ]
+    },
+    {
+      "tool": "watermark-pdf",
+      "route": "/watermark-pdf",
+      "status": "PASS",
+      "details": [
+        "PASS: Download valid - Valid PDF (1262 bytes)"
+      ]
+    },
+    {
+      "tool": "page-numbers",
+      "route": "/page-numbers",
+      "status": "PASS",
+      "details": [
+        "PASS: Download valid - Valid PDF (1164 bytes)"
+      ]
+    },
+    {
+      "tool": "crop-pdf",
+      "route": "/crop-pdf",
+      "status": "PASS",
+      "details": [
+        "PASS: Download valid - Valid PDF (793 bytes)"
+      ]
+    },
+    {
+      "tool": "sign-pdf",
+      "route": "/sign-pdf",
+      "status": "PASS",
+      "details": [
+        "PASS: typed signer name",
+        "PASS: placed signature overlays on page: 1",
+        "Moved placement with ArrowRight keys",
+        "PASS: output - Valid PDF (3770 bytes)"
+      ]
+    },
+    {
+      "tool": "edit-pdf",
+      "route": "/edit-pdf",
+      "status": "PASS",
+      "details": [
+        "Selected Add Text tool",
+        "PASS: typed text annotation on page",
+        "PASS: output - Valid PDF (1208 bytes)"
+      ]
+    },
+    {
+      "tool": "redact-pdf",
+      "route": "/redact-pdf",
+      "status": "PASS",
+      "details": [
+        "PASS: redaction regions drawn: 3",
+        "PASS: irreversible-redaction confirmation checked",
+        "PASS: output - Valid PDF (9149 bytes)"
+      ]
+    },
+    {
+      "tool": "fill-pdf-forms",
+      "route": "/fill-pdf-forms",
+      "status": "PASS",
+      "details": [
+        "Uploaded fixture(s): ['sample-acroform.pdf']",
+        "Filled applicant_name field with 'Test Applicant'",
+        "Clicked action button matching /Fill & Generate PDF/",
+        "PASS: output validation - Valid PDF (1623 bytes)",
+        "PASS: repeat processing - Valid PDF (1623 bytes)"
+      ]
+    },
+    {
+      "tool": "flatten-pdf",
+      "route": "/flatten-pdf",
+      "status": "PASS",
+      "details": [
+        "Uploaded fixture(s): ['sample-acroform.pdf']",
+        "Clicked action button matching /Flatten PDF Permanently/",
+        "PASS: output validation - Valid PDF (1843 bytes)",
+        "PASS: repeat processing - Valid PDF (1843 bytes)"
+      ]
+    },
+    {
+      "tool": "pdf-form-creator",
+      "route": "/pdf-form-creator",
+      "status": "PASS",
+      "details": [
+        "INFO: no Add Text Field button; continuing with workspace defaults",
+        "PASS: output - Valid PDF (1784 bytes)",
+        "PASS: reset+repeat skipped for blank-form tool (single creation verified)"
+      ]
+    },
+    {
+      "tool": "compare-pdf",
+      "route": "/compare-pdf",
+      "status": "PASS",
+      "details": [
+        "File inputs found: 2",
+        "PASS: report output - Valid text output (495 bytes)",
+        "PASS: comparison executed in workspace"
+      ]
+    },
+    {
+      "tool": "repair-pdf",
+      "route": "/repair-pdf",
+      "status": "PASS",
+      "details": [
+        "PASS: Download valid - Valid PDF (743 bytes)"
+      ]
+    },
+    {
+      "tool": "html-to-pdf",
+      "route": "/html-to-pdf",
+      "status": "PASS",
+      "details": [
+        "Switched to Upload Files input mode",
+        "Uploaded fixture(s): ['sample.txt']",
+        "Clicked action button matching /Create PDF|Convert/",
+        "PASS: output validation - Valid PDF (13976 bytes)",
+        "PASS: repeat processing - Valid PDF (13972 bytes)"
+      ]
+    },
+    {
+      "tool": "ocr-pdf",
+      "route": "/ocr-pdf",
+      "status": "PASS",
+      "details": [
+        "Uploaded fixture(s): ['sample-1.pdf']",
+        "Clicked action button matching /Run OCR/",
+        "PASS: output validation - Valid PDF (1254 bytes)",
+        "PASS: repeat processing - Valid PDF (1254 bytes)"
+      ]
+    },
+    {
+      "tool": "pdf-to-word",
+      "route": "/pdf-to-word",
+      "status": "PASS",
+      "details": [
+        "Uploaded fixture(s): ['sample-2.pdf']",
+        "Clicked action button matching /Convert to Word/",
+        "PASS: output validation - Valid DOCX (ZIP+XML parse OK) (9618 bytes)",
+        "PASS: repeat processing - Valid DOCX (ZIP+XML parse OK) (9618 bytes)"
+      ]
+    },
+    {
+      "tool": "word-to-pdf",
+      "route": "/word-to-pdf",
+      "status": "PASS",
+      "details": [
+        "PASS: Download valid - Valid PDF (14261 bytes)"
+      ]
+    },
+    {
+      "tool": "pdf-to-excel",
+      "route": "/pdf-to-excel",
+      "status": "PASS",
+      "details": [
+        "Uploaded fixture(s): ['sample-2.pdf']",
+        "Clicked action button matching /Convert|Export|Extract/",
+        "PASS: output validation - Valid XLSX (ZIP+XML parse OK) (2776 bytes)",
+        "PASS: repeat processing - Valid XLSX (ZIP+XML parse OK) (2776 bytes)"
+      ]
+    },
+    {
+      "tool": "excel-to-pdf",
+      "route": "/excel-to-pdf",
+      "status": "PASS",
+      "details": [
+        "PASS: Download valid - Valid PDF (13052 bytes)"
+      ]
+    },
+    {
+      "tool": "pdf-to-powerpoint",
+      "route": "/pdf-to-powerpoint",
+      "status": "PASS",
+      "details": [
+        "Uploaded fixture(s): ['sample-2.pdf']",
+        "Clicked action button matching /Convert|Create|Generate/",
+        "PASS: output validation - Valid PPTX (ZIP+XML parse OK) (107827 bytes)",
+        "PASS: repeat processing - Valid PPTX (ZIP+XML parse OK) (107827 bytes)"
+      ]
+    },
+    {
+      "tool": "powerpoint-to-pdf",
+      "route": "/powerpoint-to-pdf",
+      "status": "PASS",
+      "details": [
+        "Uploaded fixture(s): ['sample.pptx']",
+        "Clicked action button matching /Create PDF|Convert/",
+        "PASS: output validation - Valid PDF (5267 bytes)",
+        "PASS: repeat processing - Valid PDF (5267 bytes)"
+      ]
+    },
+    {
+      "tool": "pdf-to-pdfa",
+      "route": "/pdf-to-pdfa",
+      "status": "PASS",
+      "details": [
+        "Uploaded fixture(s): ['sample-1.pdf']",
+        "Clicked action button matching /Generate PDF/",
+        "PASS: output validation - Valid PDF (2922 bytes)",
+        "Output PDF page count (independent parse): 1",
+        "PASS: repeat processing - Valid PDF (2922 bytes)",
+        "NOTE: output bytes validate as PDF; PDF/A conformance NOT claimed without a conformance validator"
+      ]
+    },
+    {
+      "tool": "resize-image-kb",
+      "route": "/resize-image-kb",
+      "status": "PASS",
+      "details": [
+        "PASS: Target KB input works",
+        "PASS: Download valid - Valid JPG (806 bytes)"
+      ]
+    },
+    {
+      "tool": "image-converter",
+      "route": "/image-converter",
+      "status": "PASS",
+      "details": [
+        "PASS: Format options available: ['WebP', 'JPG / JPEG', 'PNG (Preserves transparency)']",
+        "INFO: default format kept (no compatible option element)",
+        "PASS: Download valid - Valid WEBP (572 bytes)"
+      ]
+    },
+    {
+      "tool": "webp-heic-converter",
+      "route": "/webp-heic-converter",
+      "status": "PASS",
+      "details": [
+        "PASS: Format options available: ['WebP (Small + Transparency)', 'JPG / JPEG', 'PNG (Lossless + Transparency)']",
+        "INFO: default format kept (no compatible option element)",
+        "PASS: Download valid - Valid WEBP (572 bytes)"
+      ]
+    },
+    {
+      "tool": "compress-pdf-kb",
+      "route": "/compress-pdf-kb",
+      "status": "PASS",
+      "details": [
+        "PASS: Download valid - Valid PDF (617 bytes)"
+      ]
+    },
+    {
+      "tool": "photo-signature-maker",
+      "route": "/photo-signature-maker",
+      "status": "PASS",
+      "details": [
+        "Uploaded fixture(s): ['sample.png']",
+        "Clicked action button matching /Generate Output/",
+        "PASS: output validation - Valid JPG (1054 bytes)",
+        "PASS: repeat processing - Valid JPG (1054 bytes)"
+      ]
+    },
+    {
+      "tool": "id-card-combiner",
+      "route": "/id-card-combiner",
+      "status": "PASS",
+      "details": [
+        "Run 1: uploaded front=sample.png back=sample.jpg via separate inputs",
+        "PASS: run 1 output - Valid PDF (4492 bytes)",
+        "Run 2: uploaded front=sample.png back=sample.jpg via separate inputs",
+        "PASS: run 2 output - Valid PDF (4492 bytes)"
+      ]
+    },
+    {
+      "tool": "passport-photo-sheet",
+      "route": "/passport-photo-sheet",
+      "status": "PASS",
+      "details": [
+        "Uploaded fixture(s): ['sample.png']",
+        "Clicked action button matching /Generate Passport Sheet/",
+        "PASS: output validation - Valid PDF (6902 bytes)",
+        "Output PDF page count (independent parse): 1",
+        "PASS: repeat processing - Valid PDF (6902 bytes)"
+      ]
+    },
+    {
+      "tool": "exam-photo-maker",
+      "route": "/exam-photo-maker",
+      "status": "PASS",
+      "details": [
+        "Uploaded fixture(s): ['sample.png']",
+        "Clicked action button matching /Generate Exam Photo/",
+        "PASS: output validation - Valid JPG (1718 bytes)",
+        "PASS: repeat processing - Valid JPG (1718 bytes)"
+      ]
+    }
+  ],
+  "auth_regression": {
+    "tests": [
+      {
+        "name": "exact preview origin allowed",
+        "origin": "https://kagojkit-g48synthetic-team.vercel.app",
+        "expected_allowed": true,
+        "header_sent": true,
+        "status": "PASS"
+      },
+      {
+        "name": "explicit :443 same-origin allowed",
+        "origin": "https://kagojkit-g48synthetic-team.vercel.app",
+        "expected_allowed": true,
+        "header_sent": true,
+        "status": "PASS"
+      },
+      {
+        "name": "http downgrade rejected",
+        "origin": "http://kagojkit-g48synthetic-team.vercel.app",
+        "expected_allowed": false,
+        "header_sent": false,
+        "status": "PASS"
+      },
+      {
+        "name": "unexpected port rejected",
+        "origin": "https://kagojkit-g48synthetic-team.vercel.app",
+        "expected_allowed": false,
+        "header_sent": false,
+        "status": "PASS"
+      },
+      {
+        "name": "unrelated vercel deployment rejected",
+        "origin": "https://other-project-xyz.vercel.app",
+        "expected_allowed": false,
+        "header_sent": false,
+        "status": "PASS"
+      },
+      {
+        "name": "production domain rejected",
+        "origin": "https://kagojkit.in",
+        "expected_allowed": false,
+        "header_sent": false,
+        "status": "PASS"
+      },
+      {
+        "name": "www production rejected",
+        "origin": "https://www.kagojkit.in",
+        "expected_allowed": false,
+        "header_sent": false,
+        "status": "PASS"
+      },
+      {
+        "name": "embedded credentials rejected",
+        "origin": "https://kagojkit-g48synthetic-team.vercel.app",
+        "expected_allowed": false,
+        "header_sent": false,
+        "status": "PASS"
+      },
+      {
+        "name": "vercel.app substring trick rejected",
+        "origin": "https://kagojkit-g48synthetic-team.vercel.app.evil.example",
+        "expected_allowed": false,
+        "header_sent": false,
+        "status": "PASS"
+      },
+      {
+        "name": "trailing-dot host rejected",
+        "origin": "https://kagojkit-g48synthetic-team.vercel.app.",
+        "expected_allowed": false,
+        "header_sent": false,
+        "status": "PASS"
+      },
+      {
+        "name": "missing secret rejected",
+        "origin": "https://kagojkit-g48synthetic-team.vercel.app",
+        "expected_allowed": false,
+        "header_sent": false,
+        "status": "PASS"
+      },
+      {
+        "name": "cross-origin redirect strips persisted header",
+        "origin": "https://external.example",
+        "expected_allowed": false,
+        "header_sent": false,
+        "status": "PASS"
+      },
+      {
+        "name": "production redirect strips persisted header",
+        "origin": "https://kagojkit.in",
+        "expected_allowed": false,
+        "header_sent": false,
+        "status": "PASS"
+      },
+      {
+        "name": "same-origin redirect re-attaches header",
+        "origin": "https://kagojkit-g48synthetic-team.vercel.app",
+        "expected_allowed": true,
+        "header_sent": true,
+        "status": "PASS"
+      }
+    ],
+    "passed": 14,
+    "failed": 0
+  },
+  "privacy": {
+    "external_requests": [],
+    "post_requests": [],
+    "console_errors": [],
+    "page_errors": [],
+    "details": [
+      "PASS: no external requests during processing",
+      "PASS: no POST requests during processing",
+      "PASS: PDF.js worker loaded same-origin during PDF rendering"
+    ],
+    "passed": true,
+    "pdfjs_worker_observed": true
+  },
+  "mobile_accessibility": {
+    "viewports": [
+      {
+        "viewport": "mobile-small",
+        "size": "360x800",
+        "tests": [
+          {
+            "path": "/",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/merge-pdf",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/merge-pdf",
+            "accessible_label": "PASS"
+          },
+          {
+            "path": "/compress-pdf-kb",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/compress-pdf-kb",
+            "accessible_label": "PASS"
+          },
+          {
+            "path": "/webp-heic-converter",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/webp-heic-converter",
+            "accessible_label": "PASS"
+          },
+          {
+            "path": "/document-studio",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/document-studio",
+            "accessible_label": "PASS"
+          }
+        ]
+      },
+      {
+        "viewport": "mobile-standard",
+        "size": "390x844",
+        "tests": [
+          {
+            "path": "/",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/merge-pdf",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/merge-pdf",
+            "accessible_label": "PASS"
+          },
+          {
+            "path": "/compress-pdf-kb",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/compress-pdf-kb",
+            "accessible_label": "PASS"
+          },
+          {
+            "path": "/webp-heic-converter",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/webp-heic-converter",
+            "accessible_label": "PASS"
+          },
+          {
+            "path": "/document-studio",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/document-studio",
+            "accessible_label": "PASS"
+          }
+        ]
+      },
+      {
+        "viewport": "tablet",
+        "size": "768x1024",
+        "tests": [
+          {
+            "path": "/",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/merge-pdf",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/merge-pdf",
+            "accessible_label": "PASS"
+          },
+          {
+            "path": "/compress-pdf-kb",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/compress-pdf-kb",
+            "accessible_label": "PASS"
+          },
+          {
+            "path": "/webp-heic-converter",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/webp-heic-converter",
+            "accessible_label": "PASS"
+          },
+          {
+            "path": "/document-studio",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/document-studio",
+            "accessible_label": "PASS"
+          }
+        ]
+      },
+      {
+        "viewport": "desktop",
+        "size": "1440x900",
+        "tests": [
+          {
+            "path": "/",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/merge-pdf",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/merge-pdf",
+            "accessible_label": "PASS"
+          },
+          {
+            "path": "/compress-pdf-kb",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/compress-pdf-kb",
+            "accessible_label": "PASS"
+          },
+          {
+            "path": "/webp-heic-converter",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/webp-heic-converter",
+            "accessible_label": "PASS"
+          },
+          {
+            "path": "/document-studio",
+            "overflow": "PASS"
+          },
+          {
+            "path": "/document-studio",
+            "accessible_label": "PASS"
+          }
+        ]
+      }
+    ],
+    "passed": 36,
+    "failed": 0
+  },
+  "accessibility": {
+    "checks": [
+      {
+        "name": "skip-to-content link present with target",
+        "status": "PASS",
+        "detail": "{'text': 'Skip to main content', 'target': True}"
+      },
+      {
+        "name": "keyboard Tab moves focus to an interactive element",
+        "status": "PASS",
+        "detail": "{'tag': 'A', 'label': 'Skip to main content', 'href': '#main-content'}"
+      },
+      {
+        "name": "all homepage buttons have accessible names",
+        "status": "PASS",
+        "detail": "unnamed=0"
+      },
+      {
+        "name": "SmartSearch input is labelled",
+        "status": "PASS",
+        "detail": ""
+      }
+    ],
+    "passed": 4,
+    "failed": 0
+  },
+  "document_studio": {
+    "status": "PASS",
+    "details": [
+      "PASS: Document Studio heading rendered",
+      "Imported PNG fixture via studio image input",
+      "PASS: studio export - Valid PDF (1057 bytes)"
+    ]
+  },
+  "batch_zip": {
+    "status": "PASS",
+    "details": [
+      "PASS: batch ZIP holds 2 independently-validated PDFs + manifest (2170 bytes)"
+    ]
+  },
+  "invalid_input": {
+    "passed": 6,
+    "failed": 0,
+    "details": [
+      "PASS: /merge-pdf rejects unsupported input (alert shown, action blocked)",
+      "PASS: /pdf-to-word rejects unsupported input (alert shown, action blocked)",
+      "PASS: /word-to-pdf rejects unsupported input (alert shown, action blocked)",
+      "PASS: /image-converter rejects unsupported input (alert shown, action blocked)",
+      "PASS: /pdf-to-jpg rejects unsupported input (alert shown, action blocked)",
+      "PASS: /ocr-pdf rejects unsupported input (alert shown, action blocked)"
+    ]
+  },
+  "pwa": {
+    "service_worker": "PASS",
+    "manifest": "PASS",
+    "offline": "PASS",
+    "details": [
+      "PASS: Manifest valid (name/start_url/icons)",
+      "PASS: Service worker active",
+      "PASS: offline reload served cached app shell",
+      "PASS: Offline fallback page renders"
+    ]
+  },
+  "browser": "chromium",
+  "quick_routes_only": false,
+  "hard_failures": [],
+  "summary": {
+    "routes_discovered": 39,
+    "routes_verified": 39,
+    "tools_discovered": 39,
+    "tools_functionally_tested": 39,
+    "functional_tests_passed": 39,
+    "functional_tests_failed": 0,
+    "output_validations_passed": 39,
+    "auth_regression_passed": 14,
+    "auth_regression_failed": 0,
+    "tests_skipped": 0,
+    "tests_unavailable": 0,
+    "mobile_passed": 36,
+    "mobile_failed": 0,
+    "accessibility_passed": 4,
+    "accessibility_failed": 0,
+    "document_studio_status": "PASS",
+    "batch_zip_status": "PASS",
+    "invalid_input_passed": 6,
+    "invalid_input_failed": 0,
+    "privacy_passed": true,
+    "pwa_status": "PASS"
+  },
+  "console_errors": [],
+  "page_errors": []
+}

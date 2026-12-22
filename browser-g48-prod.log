@@ -1,0 +1,161 @@
+======================================================================
+KagojKit Phase G.48 - Production Launch Readiness Browser Tests
+======================================================================
+Base URL: https://kagojkit.in
+Bypass Secret: NOT SET
+Browser: chromium | Quick routes only: False
+Tool Routes to Test: 39
+======================================================================
+
+[1/9] Homepage & Branding Verification
+  PASS: Homepage loaded cleanly with KagojKit branding
+
+[2/9] SmartSearch Verification
+  PASS: SmartSearch filters tool cards
+
+[3/9] Theme Toggle & Persistence
+  PASS: Theme toggle and persistence verified
+
+[4/9] Privacy Policy & Terms of Service
+
+[5/9] Route Verification (39 tools, HTTP + render)
+----------------------------------------------------------------------
+  Routes verified: 39/39
+
+[6/9] Functional Tool Testing (39 tools)
+----------------------------------------------------------------------
+  Testing merge-pdf (/merge-pdf)...
+    PASS
+  Testing split-pdf (/split-pdf)...
+    PASS
+  Testing extract-pdf-pages (/extract-pdf-pages)...
+    PASS
+  Testing rotate-pdf (/rotate-pdf)...
+    PASS
+  Testing delete-pdf-pages (/delete-pdf-pages)...
+    PASS
+  Testing organize-pdf (/organize-pdf)...
+    PASS
+  Testing pdf-metadata-editor (/pdf-metadata-editor)...
+    PASS
+  Testing pdf-to-jpg (/pdf-to-jpg)...
+    PASS
+  Testing jpg-to-pdf (/jpg-to-pdf)...
+    PASS
+  Testing protect-pdf (/protect-pdf)...
+    PASS
+  Testing unlock-pdf (/unlock-pdf)...
+    PASS
+  Testing watermark-pdf (/watermark-pdf)...
+    PASS
+  Testing page-numbers (/page-numbers)...
+    PASS
+  Testing crop-pdf (/crop-pdf)...
+    PASS
+  Testing sign-pdf (/sign-pdf)...
+    PASS
+  Testing edit-pdf (/edit-pdf)...
+    PASS
+  Testing redact-pdf (/redact-pdf)...
+    PASS
+  Testing fill-pdf-forms (/fill-pdf-forms)...
+    PASS
+  Testing flatten-pdf (/flatten-pdf)...
+    PASS
+  Testing pdf-form-creator (/pdf-form-creator)...
+    PASS
+  Testing compare-pdf (/compare-pdf)...
+    PASS
+  Testing repair-pdf (/repair-pdf)...
+    PASS
+  Testing html-to-pdf (/html-to-pdf)...
+    PASS
+  Testing ocr-pdf (/ocr-pdf)...
+    PASS
+  Testing pdf-to-word (/pdf-to-word)...
+    PASS
+  Testing word-to-pdf (/word-to-pdf)...
+    PASS
+  Testing pdf-to-excel (/pdf-to-excel)...
+    PASS
+  Testing excel-to-pdf (/excel-to-pdf)...
+    PASS
+  Testing pdf-to-powerpoint (/pdf-to-powerpoint)...
+    PASS
+  Testing powerpoint-to-pdf (/powerpoint-to-pdf)...
+    PASS
+  Testing pdf-to-pdfa (/pdf-to-pdfa)...
+    PASS
+  Testing resize-image-kb (/resize-image-kb)...
+    PASS
+  Testing image-converter (/image-converter)...
+    PASS
+  Testing webp-heic-converter (/webp-heic-converter)...
+    PASS
+  Testing compress-pdf-kb (/compress-pdf-kb)...
+    PASS
+  Testing photo-signature-maker (/photo-signature-maker)...
+    PASS
+  Testing id-card-combiner (/id-card-combiner)...
+    PASS
+  Testing passport-photo-sheet (/passport-photo-sheet)...
+    PASS
+  Testing exam-photo-maker (/exam-photo-maker)...
+    PASS
+
+[7/9] Authentication Security Regression Tests (synthetic)
+  Auth Regression: 14 passed, 0 failed
+
+[8/9] Privacy, Mobile, Accessibility & Document Studio
+  PASS: no external requests during processing
+  PASS: no POST requests during processing
+  PASS: PDF.js worker loaded same-origin during PDF rendering
+  Mobile/responsive: 36 passed, 0 failed
+  a11y PASS: skip-to-content link present with target {'text': 'Skip to main content', 'target': True}
+  a11y PASS: keyboard Tab moves focus to an interactive element {'tag': 'A', 'label': 'Skip to main content', 'href': '#main-content'}
+  a11y PASS: all homepage buttons have accessible names unnamed=0
+  a11y PASS: SmartSearch input is labelled 
+  studio PASS: Document Studio heading rendered
+  studio Imported PNG fixture via studio image input
+  studio PASS: studio export - Valid PDF (1057 bytes)
+  batch PASS: batch ZIP holds 2 independently-validated PDFs + manifest (2170 bytes)
+  invalid PASS: /merge-pdf rejects unsupported input (alert shown, action blocked)
+  invalid PASS: /pdf-to-word rejects unsupported input (alert shown, action blocked)
+  invalid PASS: /word-to-pdf rejects unsupported input (alert shown, action blocked)
+  invalid PASS: /image-converter rejects unsupported input (alert shown, action blocked)
+  invalid PASS: /pdf-to-jpg rejects unsupported input (alert shown, action blocked)
+  invalid PASS: /ocr-pdf rejects unsupported input (alert shown, action blocked)
+
+[9/9] PWA & Offline Tests
+  PASS: Manifest valid (name/start_url/icons)
+  PASS: Service worker active
+  PASS: offline reload served cached app shell
+  PASS: Offline fallback page renders
+
+======================================================================
+SUMMARY
+======================================================================
+Browser:                    chromium
+Routes Discovered:          39
+Routes Verified (HTTP 200): 39
+Tools Discovered:           39
+Tools Functionally Tested:  39
+Functional Tests Passed:    39
+Functional Tests Failed:    0
+Output Validations Passed:  39
+Auth Regression Passed:     14
+Auth Regression Failed:     0
+Mobile Passed/Failed:       36/0
+Accessibility Passed/Failed:4/0
+Document Studio:            PASS
+Batch ZIP (shared):         PASS
+Invalid Input Passed/Failed:6/0
+Privacy (processing):       PASS
+PWA:                        PASS
+Tests Skipped:              0
+Tests Unavailable:          0
+Hard Failures:              []
+Wrote sanitized summary JSON: browser-smoke-prod.json
+
+RESULT: PASS
+EXIT=0
