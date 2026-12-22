@@ -37,34 +37,77 @@ function isValidHttpUrl(value: string): boolean {
   }
 }
 
-function resolveSiteUrl(): string {
+/**
+ * Resolve the canonical site URL.
+ *
+ * Normalization rules (Phase G.48): the returned value is always a bare
+ * origin (`scheme://host[:port]`) with no trailing slash, path, query,
+ * fragment, or embedded credentials, so consumers can safely interpolate
+ * `${siteConfig.url}/route` without producing double slashes or leaking
+ * credential material into metadata. Any malformed, non-HTTP(S), or
+ * credential-bearing input cannot throw and falls back / normalizes to a
+ * safe HTTPS origin so a bad environment variable cannot break the build.
+ */
+export function resolveSiteUrl(): string {
+  const fallback = "https://kagojkit.in";
   const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  
-  // Handle undefined, empty, or whitespace-only values
+
   if (!explicit) {
-    return "https://kagojkit.in";
+    return fallback;
   }
-  
-  // Handle protocol-less Vercel hostnames (e.g., "my-project.vercel.app")
-  // These need http:// prefixed for URL parsing
-  const protocolledUrl = explicit.startsWith("//") 
-    ? `https:${explicit}` 
-    : (explicit.startsWith("http") ? explicit : `https://${explicit}`);
-  
-  // Validate the URL - if invalid, fall back to production
+
+  // Reject any explicit non-HTTP(S) scheme (ftp:, file:, ...) outright.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(explicit) && !/^https?:\/\//i.test(explicit)) {
+    return fallback;
+  }
+
+  const protocolledUrl = explicit.startsWith("//")
+    ? `https:${explicit}`
+    : /^https?:\/\//i.test(explicit)
+      ? explicit
+      : `https://${explicit}`;
+
   if (!isValidHttpUrl(protocolledUrl)) {
-    return "https://kagojkit.in";
+    return fallback;
   }
-  
+
   const url = new URL(protocolledUrl);
-  
-  // For kagojkit.in domain (with or without www.), enforce canonical HTTPS
-  if (/^https?:\/\/(www\.)?kagojkit\.in$/i.test(explicit)) {
-    return "https://kagojkit.in";
+  const hostname = url.hostname.toLowerCase();
+
+  // Canonical production host: always https://kagojkit.in (www/http collapse).
+  if (hostname === "kagojkit.in" || hostname === "www.kagojkit.in") {
+    return fallback;
   }
-  
-  // Return the validated URL with protocol
-  return url.toString();
+
+  // Bare origin only: strips path, query, fragment, and userinfo.
+  return url.origin;
+}
+
+const PRODUCTION_HOSTS: ReadonlySet<string> = new Set([
+  "kagojkit.in",
+  "www.kagojkit.in",
+]);
+
+/**
+ * True when the current deployment must be treated as the production site:
+ * Vercel production environment, or no Vercel environment with a production
+ * host. Preview/development deployments and non-production hosts return
+ * false so robots/metadata can force noindex (Phase G.48, Step 5).
+ */
+export function isProductionDeployment(): boolean {
+  const vercelEnv = process.env.VERCEL_ENV?.trim().toLowerCase();
+  if (vercelEnv) {
+    return vercelEnv === "production";
+  }
+  try {
+    return PRODUCTION_HOSTS.has(new URL(resolveSiteUrl()).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+export function isPreviewEnvironment(): boolean {
+  return !isProductionDeployment();
 }
 
 /**

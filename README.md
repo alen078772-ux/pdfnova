@@ -2,37 +2,37 @@
 
 Your Files. Your Tools. Your Privacy. — 100% client-side, privacy-first document and image utilities running directly in your browser.
 
-## Features & All 18 Tool Routes
+## Features & All 39 Tool Routes
 
-### PDF Tools (10)
-| Tool | Route | Description |
-| --- | --- | --- |
-| Merge PDF | `/merge-pdf` | Combine multiple PDFs in selected order |
-| Split PDF | `/split-pdf` | Extract page ranges or split all pages into a ZIP |
-| Rotate PDF | `/rotate-pdf` | Rotate all or selected pages by 90°, 180°, or 270° |
-| Delete PDF Pages | `/delete-pdf-pages` | Remove selected pages while preventing empty output |
-| PDF to JPG | `/pdf-to-jpg` | Render PDF pages to JPG or ZIP via local PDF.js worker |
-| JPG to PDF | `/jpg-to-pdf` | Convert JPG/JPEG images to A4, Letter, or Fit PDF |
-| Protect PDF | `/protect-pdf` | Encrypt unencrypted PDFs with RC4 128-bit password |
-| Unlock PDF | `/unlock-pdf` | Decrypt password-protected PDFs using authorized password |
-| Add Watermark | `/watermark-pdf` | Stamp customizable diagonal/horizontal text watermarks |
-| Add Page Numbers | `/page-numbers` | Insert formatted page numbers on top/bottom margins |
+The authoritative inventory is `src/config/tools.ts` (39 standalone tools).
+**Document Studio** (`/document-studio`) is a separate all-in-one surface and
+is not counted as a 40th tool.
+
+### PDF Tools (31)
+Merge PDF (`/merge-pdf`) · Split PDF (`/split-pdf`) · Extract PDF Pages
+(`/extract-pdf-pages`) · Rotate PDF (`/rotate-pdf`) · Delete PDF Pages
+(`/delete-pdf-pages`) · Organize PDF (`/organize-pdf`) · PDF Metadata Editor
+(`/pdf-metadata-editor`) · PDF to JPG (`/pdf-to-jpg`) · JPG to PDF
+(`/jpg-to-pdf`) · Protect PDF (`/protect-pdf`) · Unlock PDF (`/unlock-pdf`) ·
+Add Watermark (`/watermark-pdf`) · Add Page Numbers (`/page-numbers`) · Crop
+PDF (`/crop-pdf`) · Sign PDF (`/sign-pdf`) · Edit PDF (`/edit-pdf`) · Redact
+PDF (`/redact-pdf`) · Fill PDF Forms (`/fill-pdf-forms`) · Flatten PDF
+(`/flatten-pdf`) · PDF Form Creator (`/pdf-form-creator`) · Compare PDF
+(`/compare-pdf`) · Repair PDF (`/repair-pdf`) · HTML & Text to PDF
+(`/html-to-pdf`) · OCR PDF (`/ocr-pdf`) · PDF to Word (`/pdf-to-word`) · Word
+to PDF (`/word-to-pdf`) · PDF to Excel (`/pdf-to-excel`) · Excel to PDF
+(`/excel-to-pdf`) · PDF to PowerPoint (`/pdf-to-powerpoint`) · PowerPoint to
+PDF (`/powerpoint-to-pdf`) · PDF to PDF/A (`/pdf-to-pdfa`)
 
 ### Image Tools (3)
-| Tool | Route | Description |
-| --- | --- | --- |
-| Resize Image to KB | `/resize-image-kb` | Iterative Canvas compression to KB/MB presets/custom sizes with before/after preview |
-| Image Format Converter | `/image-converter` | Single or batch (ZIP) conversion among JPG, PNG, and WebP |
-| WebP / HEIC Converter | `/webp-heic-converter` | Single or batch (ZIP) conversion of JPG, PNG, WebP, and HEIC/HEIF (`heic2any`) locally |
+Resize Image to KB (`/resize-image-kb`) · Image Format Converter
+(`/image-converter`) · WebP / HEIC Converter (`/webp-heic-converter`)
 
 ### Smart Tools (5)
-| Tool | Route | Description |
-| --- | --- | --- |
-| Compress PDF to KB | `/compress-pdf-kb` | Iterative PDF page optimization toward target KB/MB with progress |
-| Photo & Signature Maker | `/photo-signature-maker` | Resize/crop photo & signature with optional name/date strip |
-| ID Card Combiner | `/id-card-combiner` | Arrange front and back ID images onto A4 portrait/landscape PDF (`jsPDF`) |
-| Passport Photo Sheet | `/passport-photo-sheet` | Generate printable A4/4×6/custom passport photo sheets (PDF or JPG) |
-| Exam Photo Maker | `/exam-photo-maker` | Interactive crop + custom pixel dimensions + Name & Date strip |
+Compress PDF to KB (`/compress-pdf-kb`) · Photo & Signature Maker
+(`/photo-signature-maker`) · ID Card Combiner (`/id-card-combiner`) ·
+Passport Photo Sheet (`/passport-photo-sheet`) · Exam Photo Maker
+(`/exam-photo-maker`)
 
 ## Privacy Guarantees
 
@@ -84,7 +84,7 @@ npm run start
 ## PWA & Offline App Shell
 
 - **Installable Manifest:** Served at `/manifest.webmanifest` with `/icon-192.png`, `/icon-512.png`, `/icon-maskable-512.png`, and `/icon.svg`.
-- **Safe Service Worker (`public/sw.js`):** Uses `kagojkit-shell-v1` and is registered in production via `PwaRegister`. Caches only same-origin static shell assets (`/_next/static/`, `/icon.svg`, `/icon-192.png`, `/icon-512.png`, `/icon-maskable-512.png`, `/apple-touch-icon.png`, `/manifest.webmanifest`, `/pdf.worker.min.mjs`, `/`, `/offline`). Never caches `blob:` URLs, `POST` requests, user-uploaded files, or generated documents.
+- **Safe Service Worker (`public/sw.js`):** Uses `kagojkit-shell-v2` and is registered in production via `PwaRegister`. Caches only same-origin static shell assets (`/_next/static/`, `/icon.svg`, `/icon-192.png`, `/icon-512.png`, `/icon-maskable-512.png`, `/apple-touch-icon.png`, `/manifest.webmanifest`, `/pdf.worker.min.mjs`, `/`, `/offline`). Never caches `blob:` URLs, `POST` requests, user-uploaded files, or generated documents.
 - **Offline Fallback & Limitations:** Uncached navigation requests fall back to `/offline` when offline. Tools and static routes work offline only if their page and static chunks were previously cached while online; unvisited routes show `/offline` until connectivity returns.
 - **Updates:** When a new Service Worker is waiting, an in-app update banner prompts the user to reload safely.
 
@@ -96,7 +96,7 @@ npm run start
   3. Keep the default Next.js Framework Preset (`npm run build`).
   4. `next.config.ts` applies security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), disables CDN caching on `/sw.js` (`no-cache, no-store, must-revalidate`), and caches `/pdf.worker.min.mjs`.
 - **Standard Node.js Hosting:** Requires Node.js `>= 20`, run `npm ci && npm run build`, set `NEXT_PUBLIC_SITE_URL`, and start with `npm run start` (port `3000` by default).
-- **Next.js App Router Production Mode (`output: "export"` not enabled):** All 18 tool routes (`● (SSG)`) and metadata/legal routes are statically prerendered during `next build`. `output: "export"` is intentionally not enabled because `next.config.ts` custom `headers()` and `opengraph-image` metadata generation require standard Next.js production hosting (Vercel or `next start`). No database, API routes, or server-side session state are used.
+- **Next.js App Router Production Mode (`output: "export"` not enabled):** All 39 tool routes (`● (SSG)`) and metadata/legal routes are statically prerendered during `next build`. `output: "export"` is intentionally not enabled because `next.config.ts` custom `headers()` and `opengraph-image` metadata generation require standard Next.js production hosting (Vercel or `next start`). No database, API routes, or server-side session state are used.
 
 ## Known Limitations
 

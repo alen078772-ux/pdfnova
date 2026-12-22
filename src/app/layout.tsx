@@ -6,7 +6,7 @@ import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { PwaRegister } from "@/components/shared/PwaRegister";
 import { ThemeProvider } from "@/components/shared/ThemeProvider";
-import { siteConfig } from "@/config/site";
+import { isPreviewEnvironment, siteConfig } from "@/config/site";
 import {
   buildOrganizationSchema,
   buildWebsiteSchema,
@@ -26,6 +26,9 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
+  robots: isPreviewEnvironment()
+    ? { index: false, follow: false }
+    : { index: true, follow: true },
   title: {
     default: siteConfig.name,
     template: `%s`,

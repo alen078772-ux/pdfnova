@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { siteConfig } from "@/config/site";
+import { isPreviewEnvironment, siteConfig } from "@/config/site";
 import type { ToolFaqItem } from "@/config/tool-faqs";
 import type { ToolDefinition } from "@/types/tool";
 
@@ -35,6 +35,8 @@ export function buildPageMetadata({
 }: PageMetadataOptions): Metadata {
   const fullUrl = path.startsWith("http") ? path : `${siteConfig.url}${path}`;
   const imageAlt = ogImageAlt ?? title;
+  // Preview deployments are always noindex regardless of caller intent.
+  const effectiveIndex = index && !isPreviewEnvironment();
 
   return {
     title,
@@ -42,7 +44,7 @@ export function buildPageMetadata({
     alternates: {
       canonical: fullUrl,
     },
-    robots: index
+    robots: effectiveIndex
       ? { index: true, follow: true }
       : { index: false, follow: false },
     openGraph: {
@@ -97,7 +99,9 @@ export function buildToolPageMetadata({
     alternates: {
       canonical: fullUrl,
     },
-    robots: { index: true, follow: true },
+    robots: isPreviewEnvironment()
+      ? { index: false, follow: false }
+      : { index: true, follow: true },
     openGraph: {
       title,
       description,

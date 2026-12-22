@@ -40,3 +40,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# python browser tests (fixtures are generated at runtime in temp dirs)
+__pycache__/
+*.pyc
+browser-smoke-summary.json
+browser-g48-local.log
+dev-server.log
+dev-server.err.log

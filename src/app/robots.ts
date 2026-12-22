@@ -1,7 +1,17 @@
 import type { MetadataRoute } from "next";
-import { siteConfig } from "@/config/site";
+import { isPreviewEnvironment, siteConfig } from "@/config/site";
 
 export default function robots(): MetadataRoute.Robots {
+  // Preview/development deployments must never be indexed (Phase G.48).
+  if (isPreviewEnvironment()) {
+    return {
+      rules: {
+        userAgent: "*",
+        disallow: "/",
+      },
+    };
+  }
+
   return {
     rules: {
       userAgent: "*",
@@ -18,4 +28,3 @@ export default function robots(): MetadataRoute.Robots {
     host: siteConfig.url.replace(/^https?:\/\//, ""),
   };
 }
-

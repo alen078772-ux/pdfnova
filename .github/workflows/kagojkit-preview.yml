@@ -15,13 +15,16 @@ concurrency:
   group: kagojkit-preview-${{ github.ref }}
   cancel-in-progress: true
 
+# Least privilege: checkout + npm ci + Vercel token deploy need contents:read
+# only. No id-token:write (deployment uses the VERCEL_TOKEN secret, not OIDC).
 permissions:
   contents: read
-  id-token: write
 
 env:
   NODE_VERSION: '26'
   VERCEL_CLI_VERSION: '69.5.1'
+  # Pinned Python browser dependency (matches local playwright-core 1.66.1).
+  PLAYWRIGHT_PYTHON_VERSION: '1.66.1'
   VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
 
 jobs:
@@ -31,10 +34,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        # actions/checkout v7.0.1 (Node 24 runtime; immutable SHA verified via GitHub API in G.48)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        # actions/setup-node v7.2.0 (Node 24 runtime; immutable SHA verified via GitHub API in G.48)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -66,18 +71,24 @@ jobs:
       - name: Security audit (production only)
         run: npm audit --omit=dev
 
+      - name: Python syntax validation
+        run: python3 -m py_compile tests/browser_smoke.py tests/vercel_auth.py tests/test_vercel_auth.py
+
+      - name: Authentication security regression tests (synthetic credentials)
+        run: python3 tests/test_vercel_auth.py
+
   preview-deploy:
     name: Deploy Vercel Preview
     needs: quality-gates
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 60
     if: github.ref == 'refs/heads/rebrand/kagojkit' || github.event_name == 'workflow_dispatch'
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -90,47 +101,66 @@ jobs:
 
       - name: Validate Vercel secrets
         id: secrets
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID_VALUE: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
-          if [[ -z "${{ secrets.VERCEL_TOKEN }}" ]] || [[ -z "${{ secrets.VERCEL_PROJECT_ID }}" ]]; then
+          if [[ -z "$VERCEL_TOKEN" ]] || [[ -z "$VERCEL_PROJECT_ID_VALUE" ]]; then
             echo "::error::Vercel secrets (VERCEL_TOKEN, VERCEL_PROJECT_ID) not configured"
-            echo "deploy=false" >> $GITHUB_OUTPUT
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
           else
-            echo "deploy=true" >> $GITHUB_OUTPUT
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Pull Vercel Preview environment
         if: steps.secrets.outputs.deploy == 'true'
-        run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }} --project=${{ env.VERCEL_PROJECT_ID }}
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel pull --yes --environment=preview --token="$VERCEL_TOKEN" --project="$VERCEL_PROJECT_ID"
 
       - name: Build Vercel Preview
         if: steps.secrets.outputs.deploy == 'true'
-        run: vercel build --token=${{ secrets.VERCEL_TOKEN }} --project=${{ env.VERCEL_PROJECT_ID }} --environment=preview
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel build --token="$VERCEL_TOKEN" --project="$VERCEL_PROJECT_ID" --environment=preview
 
       - name: Deploy Vercel Preview (prebuilt)
         if: steps.secrets.outputs.deploy == 'true'
         id: deploy
-        run: |
-          URL=$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }} --project=${{ env.VERCEL_PROJECT_ID }})
-          echo "preview_url=$URL" >> $GITHUB_OUTPUT
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          URL=$(vercel deploy --prebuilt --token="$VERCEL_TOKEN" --project="$VERCEL_PROJECT_ID")
+          echo "preview_url=$URL" >> "$GITHUB_OUTPUT"
 
       - name: Verify Preview deployment
         if: steps.deploy.outputs.preview_url != ''
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
         run: |
-          echo "Preview deployed to: ${{ steps.deploy.outputs.preview_url }}"
-          # Validate it's a preview URL (not production)
-          if [[ "${{ steps.deploy.outputs.preview_url }}" == *"vercel.app"* ]] && [[ "${{ steps.deploy.outputs.preview_url }}" != *"kagojkit.in"* ]]; then
-            echo "✅ Confirmed: Preview deployment (vercel.app domain)"
-          else
-            echo "⚠️ Warning: Unexpected deployment URL format"
-          fi
+          echo "Preview deployed to: $PREVIEW_URL"
+          case "$PREVIEW_URL" in
+            *kagojkit.in*)
+              echo "::error::Refusing to treat a production-domain URL as a preview"
+              exit 1
+              ;;
+            *".vercel.app"*)
+              echo "Confirmed: Preview deployment (vercel.app domain)"
+              ;;
+            *)
+              echo "::error::Unexpected deployment URL format"
+              exit 1
+              ;;
+          esac
 
       - name: Run browser smoke tests
         if: steps.deploy.outputs.preview_url != ''
+        env:
+          # Secrets are scoped to this step only and passed via env (never inlined into run scripts).
+          KAGOJKIT_TEST_URL: ${{ steps.deploy.outputs.preview_url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          KAGOJKIT_SMOKE_SUMMARY_JSON: browser-smoke-summary.json
         run: |
-          pip install playwright
-          playwright install chromium
-          export KAGOJKIT_TEST_URL="${{ steps.deploy.outputs.preview_url }}"
-          export VERCEL_AUTOMATION_BYPASS_SECRET="${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}"
+          python3 -m pip install --disable-pip-version-check "playwright==${PLAYWRIGHT_PYTHON_VERSION}"
+          python3 -m playwright install chromium
           python3 tests/browser_smoke.py
