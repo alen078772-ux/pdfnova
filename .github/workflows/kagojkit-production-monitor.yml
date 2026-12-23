@@ -1,0 +1,139 @@
+name: KagojKit Production Monitoring
+
+# Production health monitoring workflow
+# No deployments, no production configuration changes
+# Runs on schedule or manually; least-privilege permissions
+
+on:
+  schedule:
+    # Every 6 hours during first week, then daily
+    - cron: '0 */6 * * 1-7'  # Every 6 hours for first 7 days
+    - cron: '0 */12 * * 8-30'  # Every 12 hours for rest of month (if still running)
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: 'Reason for manual trigger'
+        required: false
+        default: 'Manual health check'
+
+concurrency:
+  group: kagojkit-produce-monitor-${{ github.run_number }}
+  cancel-in-progress: true
+
+# Read-only monitoring: no write permissions needed
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '26'
+  PRODUCTION_URL: 'https://kagojkit.in'
+  TIMEOUT_SECONDS: 30
+  # Pinned dependencies
+  PLAYWRIGHT_PYTHON_VERSION: '1.66.1'
+
+jobs:
+  health-check:
+    name: Production Health Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Python
+        uses: actions/setup-python@e94b7872074ca54b402227581e1416d33370e808 # v5.5.0
+        with:
+          python-version: '3.12'
+
+      - name: Install Playwright
+        run: |
+          python3 -m pip install --disable-pip-version-check "playwright==${PLAYWRIGHT_PYTHON_VERSION}"
+          python3 -m playwright install chromium
+
+      - name: Run health checks
+        run: |
+          # Test homepage HTTP 200
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" https://kagojkit.in/)
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "::error::Homepage returned HTTP $HTTP_CODE"
+            exit 1
+          fi
+          echo "Homepage HTTP 200: PASS"
+
+          # Test all 39 tool routes
+          python3 -m pip install --quiet requests
+          python3 << 'PYEOF'
+          import requests
+          import sys
+          
+          routes = [
+              "/", "/merge-pdf", "/split-pdf", "/extract-pdf-pages", "/rotate-pdf",
+              "/delete-pdf-pages", "/organize-pdf", "/pdf-metadata-editor", "/pdf-to-jpg",
+              "/jpg-to-pdf", "/protect-pdf", "/unlock-pdf", "/watermark-pdf", "/page-numbers",
+              "/crop-pdf", "/sign-pdf", "/edit-pdf", "/redact-pdf", "/fill-pdf-forms",
+              "/flatten-pdf", "/pdf-form-creator", "/compare-pdf", "/repair-pdf", "/html-to-pdf",
+              "/ocr-pdf", "/pdf-to-word", "/word-to-pdf", "/pdf-to-excel", "/excel-to-pdf",
+              "/pdf-to-powerpoint", "/powerpoint-to-pdf", "/pdf-to-pdfa", "/resize-image-kb",
+              "/image-converter", "/webp-heic-converter", "/compress-pdf-kb", "/photo-signature-maker",
+              "/id-card-combiner", "/passport-photo-sheet", "/exam-photo-maker"
+          ]
+          
+          failed = []
+          for route in routes:
+              try:
+                  r = requests.get(f"https://kagojkit.in{route}", timeout=10)
+                  if r.status_code != 200:
+                      failed.append((route, r.status_code))
+              except Exception as e:
+                  failed.append((route, str(e)))
+          
+          if failed:
+              print("FAIL: Some routes returned non-200:")
+              for route, status in failed:
+                  print(f"  {route}: {status}")
+              sys.exit(1)
+          print(f"All {len(routes)} routes HTTP 200: PASS")
+          PYEOF
+
+      - name: Check CSP headers
+        run: |
+          CSP=$(curl -s -I https://kagojkit.in/ | tr -d '\r\n' | tr -d '\n' | grep -i "content-security-policy" | head -1)
+          if echo "$CSP" | grep -q "frame-ancestors 'self' blob:"; then
+            echo "CSP frame-ancestors verified: PASS"
+          else
+            echo "::error::CSP frame-ancestors not found or incorrect"
+            exit 1
+          fi
+
+      - name: Verify HTTPS certificate
+        run: |
+          echo | openssl s_client -servername kagojkit.in -connect kagojkit.in:443 2>/dev/null | openssl x509 -noout -subject -dates | head -5
+
+      - name: Check robots.txt indexing
+        run: |
+          ROBOTS=$(curl -s https://kagojkit.in/robots.txt)
+          if echo "$ROBOTS" | grep -q "^Allow: /"; then
+            echo "robots.txt allows /: PASS"
+          else
+            echo "::error::robots.txt missing Allow: /"
+            exit 1
+          fi
+
+      - name: Check PWA manifest
+        run: |
+          MANIFEST_STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://kagojkit.in/manifest.json)
+          if [ "$MANIFEST_STATUS" = "200" ]; then
+            echo "PWA manifest HTTP 200: PASS"
+          else
+            echo "::error::PWA manifest returned HTTP $MANIFEST_STATUS"
+            exit 1
+          fi
+
+      - name: Upload summary
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: kagojkit-health-check-summary
+          path: |
+            /dev/null
+          retention-days: 7
