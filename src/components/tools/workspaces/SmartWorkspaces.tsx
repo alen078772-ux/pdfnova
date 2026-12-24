@@ -141,7 +141,10 @@ export function CompressPdfKbWorkspace({
     setSelectedFiles(nextFiles);
     setLastResult(null);
     setProgress(null);
-    setProcessingState("idle");
+    // Reset processing state after a microtask to allow state sync,
+    // especially important on WebKit where synchronous state updates
+    // can race with component renders.
+    void Promise.resolve().then(() => setProcessingState("idle"));
     setStatusMessage(undefined);
     if (nextFiles.length === 0) {
       setPageCount(null);

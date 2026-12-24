@@ -68,7 +68,10 @@ export function ActiveToolShell({
   const handleFilesChange = (nextFiles: SelectedFileItem[]) => {
     setSelectedFiles(nextFiles);
     setResult(null);
-    setProcessingState("idle");
+    // Reset processing state after a microtask to allow state sync,
+    // especially important on WebKit where synchronous state updates
+    // can race with component renders and button enablement checks.
+    void Promise.resolve().then(() => setProcessingState("idle"));
     setStatusMessage(undefined);
   };
 
@@ -78,7 +81,10 @@ export function ActiveToolShell({
     }
     setSelectedFiles([]);
     setResult(null);
-    setProcessingState("idle");
+    // Reset processing state after a microtask to allow state sync,
+    // especially important on WebKit where synchronous state updates
+    // can race with component renders and button enablement checks.
+    void Promise.resolve().then(() => setProcessingState("idle"));
     setStatusMessage(undefined);
   };
 

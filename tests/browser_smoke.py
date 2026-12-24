@@ -89,6 +89,8 @@ ACTION_BUTTON_PATTERNS = {
     "/exam-photo-maker": r"Generate Exam Photo",
     "/passport-photo-sheet": r"Generate Passport Sheet",
     "/id-card-combiner": r"Create A4 PDF|Combine",
+    "/page-numbers": r"Add Page Numbers|Add Numbers",
+    "/compress-pdf-kb": r"Compress PDF",
 }
 
 # =============================================================================

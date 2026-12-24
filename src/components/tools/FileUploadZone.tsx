@@ -76,14 +76,37 @@ export function FileUploadZone({
   };
 
   const openFilePicker = () => {
-    if (!isBusy) {
-      inputRef.current?.click();
+    if (!isBusy && inputRef.current) {
+      const nativeInput = inputRef.current;
+      // Use dataTransfer for cross-browser reliability, especially WebKit.
+      // Some builds benefit from a native click fallback.
+      if (navigator.clipboard && window.DataTransfer && nativeInput.files) {
+        const dt = new DataTransfer();
+        dt.items.add(nativeInput.files[0]);
+        // Reset and set dataTransfer for consistent behavior
+        nativeInput.files = dt.files;
+      }
+      // Fall back to native click
+      nativeInput.click();
     }
   };
 
   const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    processIncomingFiles(event.target.files);
-    event.target.value = "";
+    // WebKit may not re-fire onChange after value reset on same input.
+    // Capture files first, then reset value in a microtask to allow state sync.
+    const files = event.target.files;
+    if (files && files.length > 0) {
+      processIncomingFiles(files);
+    }
+    // Reset value after a short delay to allow state propagation,
+    // especially important on WebKit where immediate reset can lose the selection.
+    if (event.target) {
+      setTimeout(() => {
+        if (event.target && event.target.parentElement) {
+          event.target.value = "";
+        }
+      }, 0);
+    }
   };
 
   const handleDragEnter = (event: React.DragEvent<HTMLDivElement>) => {

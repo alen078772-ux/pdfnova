@@ -426,6 +426,8 @@ export function EditPdfWorkspace({
     const pt = pointerOffsetToNormalized(e.clientX, e.clientY, rect);
 
     if (toolMode === "freehand") {
+      // Use setPointerCapture for consistent pointer tracking across browsers.
+      // WebKit may not fire subsequent pointer events without explicit capture.
       e.currentTarget.setPointerCapture(e.pointerId);
       setActiveStrokePoints([pt]);
       return;
@@ -455,13 +457,19 @@ export function EditPdfWorkspace({
     const dyNorm = (e.clientY - drag.startY) / rect.height;
 
     if (drag.kind === "move") {
-      updateAnnotationInPlace(drag.id, () =>
-        moveAnnotation(drag.origItem, dxNorm, dyNorm)
+      // Microtask delay to allow state sync, particularly important on WebKit
+      // where synchronous state updates can race with render cycles.
+      void Promise.resolve().then(() =>
+        updateAnnotationInPlace(drag.id, () =>
+          moveAnnotation(drag.origItem, dxNorm, dyNorm)
+        )
       );
     } else if (drag.origItem.type !== "freehand") {
       const orig = drag.origItem;
-      updateAnnotationInPlace(drag.id, () =>
-        resizeAnnotation(orig, orig.widthNorm + dxNorm, orig.heightNorm + dyNorm)
+      void Promise.resolve().then(() =>
+        updateAnnotationInPlace(drag.id, () =>
+          resizeAnnotation(orig, orig.widthNorm + dxNorm, orig.heightNorm + dyNorm)
+        )
       );
     }
   };
