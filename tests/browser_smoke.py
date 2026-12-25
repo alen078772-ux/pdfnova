@@ -78,19 +78,45 @@ ALL_TOOL_ROUTES = [
 # gets an executed functional test (custom or generic). Tools that cannot be
 # completed are reported FAIL with the observed UI state, never skipped-as-pass.
 ACTION_BUTTON_PATTERNS = {
+    # PDF Tools - Action button patterns for process triggers
+    "/merge-pdf": r"Merge PDFs",
+    "/split-pdf": r"Split PDF",
+    "/extract-pdf-pages": r"Extract Pages",
+    "/rotate-pdf": r"Rotate PDF",
+    "/delete-pdf-pages": r"Delete Pages",
+    "/organize-pdf": r"Export Organized PDF",
+    "/pdf-metadata-editor": r"Edit Metadata|Update",
+    "/pdf-to-jpg": r"Convert to JPG",
+    "/jpg-to-pdf": r"Create PDF",
+    "/protect-pdf": r"Protect PDF",
+    "/unlock-pdf": r"Unlock PDF|Remove Password",
+    "/watermark-pdf": r"Add Watermark",
+    "/page-numbers": r"Add Page Numbers|Add Numbers",
+    "/crop-pdf": r"Crop PDF",
+    "/sign-pdf": r"Sign & Download PDF|Place Signature",
+    "/edit-pdf": r"Annotate",
+    "/redact-pdf": r"Apply Permanent Redaction",
+    "/fill-pdf-forms": r"Fill Forms",
+    "/flatten-pdf": r"Flatten PDF",
     "/compare-pdf": r"Compare",
+    "/repair-pdf": r"Repair PDF",
     "/html-to-pdf": r"Create PDF|Convert",
     "/ocr-pdf": r"Run OCR",
     "/pdf-to-word": r"Convert|Create Word|Download Word",
     "/pdf-to-excel": r"Convert|Create Excel|Export Excel",
     "/pdf-to-powerpoint": r"Convert|Create PowerPoint|Generate",
     "/powerpoint-to-pdf": r"Create PDF|Convert",
+    "/pdf-to-pdfa": r"Convert to PDF/A",
+    "/compress-pdf-kb": r"Compress PDF",
+    # Image Tools
+    "/resize-image-kb": r"Resize Image",
+    "/image-converter": r"Convert",
+    "/webp-heic-converter": r"Convert",
+    # Smart Tools
     "/photo-signature-maker": r"Generate Output",
-    "/exam-photo-maker": r"Generate Exam Photo",
+    "/exam-photo-maker": r"Generate Exam Photo|Generate",
     "/passport-photo-sheet": r"Generate Passport Sheet",
     "/id-card-combiner": r"Create A4 PDF|Combine",
-    "/page-numbers": r"Add Page Numbers|Add Numbers",
-    "/compress-pdf-kb": r"Compress PDF",
 }
 
 # =============================================================================
