@@ -2,19 +2,77 @@ name: KagojKit Production Monitoring
 
 # Production health monitoring workflow
 # No deployments, no production configuration changes
-# Runs on schedule or manually; least-privilege permissions
+# Least-privilege permissions: contents:read only
+# Scheduling limitation: GitHub Actions cron only executes on the repository default branch.
+# KagojKit uses branch rebrand/kagojkit; cron scheduling may not activate automatically.
+# For recurring monitoring, use: workflow_dispatch manually, or external uptime monitor (free).
 
 on:
-  schedule:
-    # Every 6 hours during first week, then daily
-    - cron: '0 */6 * * 1-7'  # Every 6 hours for first 7 days
-    - cron: '0 */12 * * 8-30'  # Every 12 hours for rest of month (if still running)
   workflow_dispatch:
     inputs:
       reason:
         description: 'Reason for manual trigger'
         required: false
-        default: 'Manual health check'
+        default: 'Scheduled health check'
+  # Note: Cron scheduling below is documented but may not execute on rebrand/kagojkit.
+  # Owner must set up external monitoring (e.g., UptimeRobot) for recurring checks.
+  # See: https://github.com/orgs/your-org/settings/actions/workflows/default-branch-only
+
+concurrency:
+  group: kagojkit-produce-monitor-${{ github.run_number }}
+  cancel-in-progress: true
+
+# Read-only monitoring: no write permissions needed
+permissions:
+  contents: read
+  id-token: none
+
+env:
+  NODE_VERSION: '26'
+  PRODUCTION_URL: 'https://kagojkit.in'
+  TIMEOUT_SECONDS: 30
+  # Pinned dependencies
+  PLAYWRIGHT_PYTHON_VERSION: '1.66.1'
+
+jobs:
+  health-check:
+    name: Production Health Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Python
+        uses: actions/setup-python@e94b7872074ca54b402227581e1416d33370e808 # v5.5.0
+        with:
+          python-version: '3.12'
+
+      - name: Install requests
+        run: python3 -m pip install --quiet requests
+
+      - name: Run health check script
+        env:
+          KAGOJKIT_PRODUCTION_URL: https://kagojkit.in
+          KAGOJKIT_HEALTH_SUMMARY_JSON: health-check-summary.json
+        run: python3 scripts/health_check.py
+
+      - name: Upload summary artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kagojkit-health-check-summary
+          path: health-check-summary.json
+          retention-days: 7
+
+      - name: Publish monitoring report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kagojkit-monitoring-report
+          path:
+            - health-check-summary.json
+          retention-days: 7
 
 concurrency:
   group: kagojkit-produce-monitor-${{ github.run_number }}

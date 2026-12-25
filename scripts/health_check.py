@@ -54,6 +54,10 @@ EXPECTED_SECURITY_HEADERS = {
 
 EXPECTED_ROBOTS_DIRECTIVES = ["Allow: /", "Sitemap:"]
 
+# G.58 additional monitoring thresholds
+LATENCY_WARNING_THRESHOLD = 3.0  # seconds - warning if exceeded
+LATENCY_CRITICAL_THRESHOLD = 5.0  # seconds - fail if exceeded
+
 
 def make_request(url, retries=MAX_RETRIES, timeout=REQUEST_TIMEOUT):
     """Make an HTTP request with retries and timeout."""
@@ -264,9 +268,113 @@ def check_response_time():
     resp, elapsed, error = make_request(url)
     if error or resp is None:
         return {"name": "Response time", "status": "FAIL", "detail": f"Error: {error}"}
-    if elapsed > 5.0:
-        return {"name": "Response time", "status": "FAIL", "detail": f"Slow: {elapsed:.2f}s (threshold 5s)"}
+    if elapsed > LATENCY_CRITICAL_THRESHOLD:
+        return {"name": "Response time", "status": "FAIL", "detail": f"Slow: {elapsed:.2f}s (critical threshold {LATENCY_CRITICAL_THRESHOLD}s)"}
+    if elapsed > LATENCY_WARNING_THRESHOLD:
+        return {"name": "Response time", "status": "WARN", "detail": f"Warning: {elapsed:.2f}s (warning threshold {LATENCY_WARNING_THRESHOLD}s)"}
     return {"name": "Response time", "status": "PASS", "detail": f"{elapsed:.2f}s"}
+
+
+def check_unexpected_auth():
+    """Check for unexpected authentication requirements on production routes."""
+    url = f"{PRODUCTION_URL}/"
+    resp, elapsed, error = make_request(url)
+    if error or resp is None:
+        return {"name": "Unexpected auth requirements", "status": "FAIL", "detail": f"Error: {error}"}
+    # Check for common auth indicators in page source (without exposing credentials)
+    auth_indicators = ["login", "signin", "authenticate", "authorization"]
+    found = [i for i in auth_indicators if i.lower() in resp.text.lower()]
+    if found:
+        return {"name": "Unexpected auth requirements", "status": "WARN", "detail": f"Auth-related content found: {', '.join(found)}"}
+    return {"name": "Unexpected auth requirements", "status": "PASS", "detail": "No unexpected authentication requirements detected"}
+
+
+def check_redirect_loops():
+    """Check for redirect loops on production routes."""
+    test_routes = ["/", "/merge-pdf", "/split-pdf", "/pdf-to-word"]
+    loop_detected = False
+    loop_details = []
+    for route in test_routes:
+        url = f"{PRODUCTION_URL}{route}"
+        resp, _, error = make_request(url, retries=0)  # No retries for redirect detection
+        if error or resp is None:
+            loop_details.append(f"{route}: error {error}")
+            continue
+        # Follow redirects manually up to 5 hops
+        final_url = url
+        visited = [url]
+        for hop in range(5):
+            if resp.status_code not in (301, 302, 303, 307, 308):
+                break
+            next_location = resp.headers.get("Location", "")
+            if not next_location or next_location in visited:
+                loop_detected = True
+                loop_details.append(f"{route}: redirect loop detected at {next_location}")
+                break
+            visited.append(next_location)
+            final_url = next_location
+            resp, _, error = make_request(final_url, retries=0)
+            if error or resp is None:
+                break
+        if not loop_detected or len(visited) > 1:
+            pass  # Continue checking other routes
+    if loop_detected:
+        return {"name": "Redirect loops", "status": "FAIL", "detail": "; ".join(loop_details)}
+    return {"name": "Redirect loops", "status": "PASS", "detail": "No redirect loops detected"}
+
+
+def check_js_chunk_availability():
+    """Check that JavaScript chunk files are accessible on production."""
+    url = f"{PRODUCTION_URL}/"
+    resp, elapsed, error = make_request(url)
+    if error or resp is None:
+        return {"name": "JS chunk availability", "status": "FAIL", "detail": f"Error: {error}"}
+    # Look for common chunk file patterns in HTML
+    import re
+    chunk_patterns = re.findall(r'/(\d+\.\w+)\.chunk\.(js|css)', resp.text)
+    missing_chunks = []
+    for chunk in chunk_patterns:
+        chunk_url = f"{PRODUCTION_URL}/_next/static/chunks/{chunk[0]}.{chunk[1]}"
+        chunk_resp, _, chunk_error = make_request(chunk_url, retries=0)
+        if chunk_error or chunk_resp is None or chunk_resp.status_code != 200:
+            missing_chunks.append(f"{chunk[0]}.{chunk[1]}")
+    if missing_chunks:
+        return {"name": "JS chunk availability", "status": "FAIL", "detail": f"Missing chunks: {', '.join(missing_chunks[:3])}"}
+    return {"name": "JS chunk availability", "status": "PASS", "detail": "All JavaScript chunks accessible"}
+
+
+def check_production_domain_redirects():
+    """Check that production URLs don't redirect to unexpected domains."""
+    test_routes = ["/", "/merge-pdf", "/split-pdf", "/pdf-to-pdfa"]
+    redirect_issues = []
+    for route in test_routes:
+        url = f"{PRODUCTION_URL}{route}"
+        resp, _, error = make_request(url, retries=0)
+        if error or resp is None:
+            redirect_issues.append(f"{route}: error {error}")
+            continue
+        if resp.is_redirect or resp.status_code in (301, 302, 303, 307, 308):
+            final_host = urlparse(resp.url).hostname
+            prod_host = urlparse(PRODUCTION_URL).hostname
+            if final_host and final_host != prod_host:
+                redirect_issues.append(f"{route}: redirects to {final_host} (expected {prod_host})")
+    if redirect_issues:
+        return {"name": "Production domain redirects", "status": "FAIL", "detail": "; ".join(redirect_issues)}
+    return {"name": "Production domain redirects", "status": "PASS", "detail": "No unexpected domain redirects"}
+
+
+def check_preview_noindex():
+    """Check that production does not have Preview noindex settings."""
+    url = f"{PRODUCTION_URL}/"
+    resp, elapsed, error = make_request(url)
+    if error or resp is None:
+        return {"name": "Preview noindex check", "status": "FAIL", "detail": f"Error: {error}"}
+    # Check for Preview-specific noindex that might accidentally be in production
+    preview_indicators = ["vercel-preview", "preview-mode", "next-preview"]
+    found = [i for i in preview_indicators if i.lower() in resp.text.lower()]
+    if found:
+        return {"name": "Preview noindex check", "status": "FAIL", "detail": f"Preview indicators found: {', '.join(found)}"}
+    return {"name": "Preview noindex check", "status": "PASS", "detail": "No Preview noindex settings in production"}
 
 
 def run_all_checks():
@@ -286,6 +394,11 @@ def run_all_checks():
         check_branding,
         check_unexpected_redirects,
         check_response_time,
+        check_unexpected_auth,
+        check_redirect_loops,
+        check_js_chunk_availability,
+        check_production_domain_redirects,
+        check_preview_noindex,
     ]
 
     results = []

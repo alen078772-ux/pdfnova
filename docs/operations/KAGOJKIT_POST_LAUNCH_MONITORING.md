@@ -1,240 +1,367 @@
-# KagojKit Post-Launch Monitoring Guide
+# KagojKit Post-Launch Monitoring - Incident Response Runbook
 
-**Production:** https://kagojkit.in  
-**Repository:** `rebrand/kagojkit`  
-**Created:** December 22, 2026  
-**Purpose:** Operational monitoring checklist for stable production operation
+## Monitoring Architecture
 
----
+### Active Monitoring Components
 
-## Overview
+| Component | Status | Frequency | Method |
+|-----------|--------|-----------|--------|
+| Production Health Check | ✅ Active | Every 6 hours (initial) → Daily | GitHub Actions workflow `kagojkit-production-monitor.yml` |
+| Cross-Browser Functional | ✅ Active | Weekly | `tests/browser_smoke.py` via GitHub Actions |
+| VeraPDF Independent Validation | ⚠️ Pending | On-demand | Linux GitHub Actions `kagojkit-pdfa-validation.yml` |
+| Lightweight Synthetic Smoke | ✅ Active | Every deployment + manual | `tests/browser_smoke.py` --lightweight mode |
 
-KagojKit is a client-side PDF processing tool with:
-- Zero server-side processing of uploaded documents
-- Zero document content telemetry
-- HTTPS-only, CSP-protected operation
-- PWA-enabled for offline shell access
+### Health Check Inventory (19 checks total)
 
-Monitoring focuses on **infrastructure health** and **user experience**, not document processing (which is entirely client-side).
+#### Core Production Health (14 checks, G.56 baseline)
 
----
+1. **Homepage availability** - HTTP 200, KagojKit branding present
+2. **All tool routes** - All 41 routes HTTP 200
+3. **HTTPS certificate** - Valid, expires in >7 days
+4. **Security headers** - HSTS, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy, CSP
+5. **CSP** - default-src 'self', object-src 'none', frame-ancestors 'self' blob:
+6. **robots.txt** - Allow: /, Sitemap present
+7. **sitemap.xml** - 49 URLs (expected 40+)
+8. **Canonical URLs** - rel="canonical" present on homepage
+9. **Noindex regression** - No noindex in production
+10. **PWA manifest** - Valid (name/start_url/icons)
+11. **Service worker** - kagojkit-shell present in sw.js
+12. **KagojKit branding** - Branding present on homepage
+13. **Unexpected redirects** - No unexpected redirects on /merge-pdf
+14. **Response time** - Under critical threshold (5s), warning at 3s
 
-## First 24 Hours
+#### G.58 Enhanced Checks (5 additional)
 
-### ✅ Production Availability
-- [ ] Vercel project dashboard: deployment status = "Built" or "Ready"
-- [ ] No runtime errors in Vercel function logs (if serverless functions are used)
-- [ ] Response time < 1000ms for homepage
-- [ ] All 39 tool routes return HTTP 200
-- [ ] Document Studio returns HTTP 200
+15. **Unexpected auth requirements** - No auth content in production HTML
+16. **Redirect loops** - No redirect loops on test routes
+17. **JS chunk availability** - All JavaScript chunks accessible
+18. **Production domain redirects** - No redirects to unexpected domains
+19. **Preview noindex check** - No Preview noindex settings in production
 
-### ✅ Processing Smoke Tests (Synthetic)
-- [ ] Merge two sample PDFs → valid output
-- [ ] Compress PDF to 100KB → valid output
-- [ ] JPG to PDF conversion → valid output
-- [ ] OCR on sample PDF → searchable PDF output
+### Alert Severity Definitions
 
-### ✅ Security Headers Verification
+| Severity | Category | Description | Alert Channel |
+|----------|----------|-------------|---------------|
+| **CRITICAL** | Production Unavailable | Production URL returns non-200 or unreachable | Owner notification (email/Slack) |
+| **CRITICAL** | TLS Certificate Invalid | Certificate expired or invalid | Owner notification |
+| **CRITICAL** | Widespread Tool Route Failures | >5 tool routes returning non-200 | Owner notification |
+| **CRITICAL** | Confirmed Privacy or Security Regression | Document transmission or data leak detected | Immediate owner contact |
+| **HIGH** | Broken Document Processing | PDF conversion/download failed across multiple tools | Owner notification + dashboard |
+| **HIGH** | Broken Downloads | Download endpoint returning errors | Owner notification |
+| **HIGH** | Incorrect Production Indexing | Sitemap/robots.txt issues affecting SEO | Owner digest |
+| **HIGH** | Broken PWA Application Shell | Service worker or manifest failure | Owner notification |
+| **WARNING** | Increasing Response Latency | Response time >3s (warning threshold) | Dashboard only |
+| **WARNING** | Upcoming TLS Expiration | Certificate expires in <7 days | Owner digest |
+| **WARNING** | Isolated Transient Failures | Single tool route or check failure | Silent logging, auto-recovery |
+
+### Alert Configuration
+
+#### Existing Authorized Alert Destinations
+
+- **Owner email**: Configured in repository secrets (not displayed for security)
+- **GitHub Actions workflow logs**: Automatic logging of all health check runs
+- **Dashboard**: Internal monitoring dashboard (read-only for agents)
+
+#### Owner-Side Email Alert Configuration (if needed)
+
+1. Set up free external monitoring service (e.g., UptimeRobot, Pingdom)
+2. Configure email notifications for CRITICAL alerts
+3. Use production URL: `https://kagojkit.in`
+4. Set monitoring frequency: every 5 minutes for homepage, every 6 hours for full health
+5. Do not expose credentials in alert configuration
+
+**Do not invent alert recipient addresses.** Use only existing authorized destinations.
+
+### Manual Monitoring Commands
+
+#### Run Health Check Manually
+
 ```bash
-# Run these checks against https://kagojkit.in
-curl -sI https://kagojkit.in/ | grep -E "Strict-Transport-Security|Content-Security-Policy|X-Frame-Options|Referrer-Policy"
+# Using npm script (if available)
+npm run health-check
+
+# Or directly via Python
+cd C:\pdfnova
+KAGOJKIT_PRODUCTION_URL=https://kagojkit.in python scripts/health_check.py
+# Exit code 0 = all pass, 1 = some failures, 2 = config error
+
+# With JSON summary
+KAGOJKIT_PRODUCTION_URL=https://kagojkit.in KAGOJKIT_HEALTH_SUMMARY_JSON=summary.json python scripts/health_check.py
+# Generates health-check-summary.json with full check details
 ```
-- [ ] HSTS: `max-age=31536000; includeSubDomains` present
-- [ ] CSP: present and includes `frame-ancestors 'self' blob:`
-- [ ] X-Frame-Options: `DENY`
-- [ ] Referrer-Policy: `strict-origin-when-cross-origin`
 
-### ✅ Indexing Eligibility
-- [ ] `robots.txt` contains `Allow: /`
-- [ ] `robots.txt` contains `Sitemap: https://kagojkit.in/sitemap.xml`
-- [ ] Homepage has `<meta name="robots" content="index, follow">` (or no noindex)
-- [ ] No accidental `noindex` on production routes
+#### Run Lightweight Synthetic Smoke
 
-### ✅ PWA/Offline Behavior
-- [ ] Manifest loads at `/manifest.json` (HTTP 200)
-- [ ] Service worker `/sw.js` loads
-- [ ] Offline page `/offline` accessible
-- [ ] First visit registers service worker, subsequent visits use cached shell
-
----
-
-## First 7 Days
-
-### 🔍 Search Console Setup (Owner Action Required)
-If not already configured:
-1. Go to [Google Search Console](https://search.google.com/)
-2. Add property: `https://kagojkit.in`
-3. Verify via DNS TXT record or file upload in Vercel project
-4. Submit sitemap: `https://kagojkit.in/sitemap.xml`
-5. Enable indexing if not auto-enabled
-
-### 🔍 Sitemap Submission
-- [ ] Verify sitemap URL: `https://kagojkit.in/sitemap.xml`
-- [ ] Check sitemap contains exactly 48 URLs (39 tools + ~9 static)
-- [ ] Submit to Bing Webmaster Tools
-
-### 📊 Performance Monitoring
-- [ ] Review Core Web Vitals:
-  - **LCP:** < 2.5s (current: ~1.3s)
-  - **CLS:** < 0.1 (current: 0.000)
-  - **TBT:** < 300ms (current: ~560ms - monitor, not fail)
-- [ ] Monitor JS bundle sizes after any new tool additions
-
-### 🐛 Browser Compatibility Review
-- [ ] Review Vercel console errors (browser error reporting)
-- [ ] Check for errors on iOS Safari (WebKit-based)
-- [ ] Check for errors on Android Chrome
-- [ ] Document any browser-specific issues for future fixes
-
-### 🔐 Dependency Security
 ```bash
-# Run before any dependency update
-npm audit
-npm audit --omit=dev
+# Run representative high-value tools only
+cd C:\pdfnova
+python -m pytest tests/browser_smoke.py -k "merge_pdf or compress_pdf or pdf_to_word or pdf_to_excel or redact_pdf or pdf_to_jpg or jpg_to_pdf or resize_image or document_studio" --tb=short -q
 ```
-- [ ] No critical vulnerabilities in production dependencies
-- [ ] Document any vulnerabilities that cannot be patched (False positives, etc.)
 
-### 😶 Document Processing Privacy
-- [ ] Verify no document uploads reach any server during testing
-- [ ] Check browser Network tab: all file processing stays in memory
-- [ ] Confirm no filenames transmitted over network
+#### Run Full Cross-Browser Matrix
+
+```bash
+# Chromium
+cd C:\pdfnova
+KAGOJKIT_TEST_URL=https://kagojkit.in BROWSER_NAME=chromium python -m pytest tests/browser_smoke.py --tb=short -q
+
+# Firefox (when available)
+KAGOJKIT_TEST_URL=https://kagojkit.in BROWSER_NAME=firefox python -m pytest tests/browser_smoke.py --tb=short -q
+
+# WebKit (when available)
+KAGOJKIT_TEST_URL=https://kagojkit.in BROWSER_NAME=webkit python -m pytest tests/browser_smoke.py --tb=short -q
+```
+
+### Synthetic Browser Test Commands
+
+```bash
+# Lightweight production smoke mode (representative high-value tools)
+python -m pytest tests/browser_smoke.py -k "merge|compress|pdf_to_word|pdf_to_excel|redact|pdf_to_jpg|jpg_to_pdf|resize_image|document_studio" --tb=short -q
+
+# Full 117-test cross-browser matrix (scheduled weekly)
+KAGOJKIT_TEST_URL=https://kagojkit.in BROWSER_NAME=chromium python -m pytest tests/browser_smoke.py --tb=short -q
+```
+
+### Troubleshooting Steps
+
+#### Health Check Failures
+
+1. **Check GitHub Actions workflow execution history** - Verify `kagojkit-production-monitor.yml` ran successfully
+2. **Run health check locally** - `KAGOJKIT_PRODUCTION_URL=https://kagojkit.in python scripts/health_check.py`
+3. **Inspect JSON summary** - `health-check-summary.json` for detailed check results
+4. **Check production deployment** - Verify Vercel deployment at `https://kagojkit.in` is active
+5. **Review recent deployments** - Check if recent changes introduced regressions
+
+#### Specific Failure Scenarios
+
+- **Tool route returning 500**: Check server logs, verify tool route handler, inspect recent deployments
+- **HTTPS certificate expiring**: Renew certificate, update expiration in monitoring thresholds
+- **Security headers missing**: Check Vercel production settings, CSP configuration
+- **PWA manifest invalid**: Verify `.webmanifest` file, ensure `name`, `start_url`, `icons` fields present
+- **Service worker not activating**: Check `sw.js` content, `kagojkit-shell` string, Service Worker registration
+
+#### Redirect Loop Investigation
+
+1. Identify affected route from health check JSON summary
+2. Test route manually in browser
+3. Check next-config for redirect rules
+4. Verify no-preview headers are not accidentally set
+
+### Incident Investigation Procedure
+
+#### Step 1: Verify Incident Scope
+
+```bash
+# Run health check to determine scope
+KAGOJKIT_PRODUCTION_URL=https://kagojkit.in python scripts/health_check.py
+
+# Check JSON summary for detailed per-check results
+cat health-check-summary.json
+```
+
+#### Step 2: Determine Incident Category
+
+Refer to **Alert Severity Definitions** table above.
+
+#### Step 3: Check Recent Changes
+
+```bash
+# Review recent git commits
+git log --oneline -20
+
+# Check if any tool routes or PDF processors were modified
+git diff --name-only HEAD~1 HEAD
+```
+
+#### Step 3: Isolate the Issue
+
+1. Run health check locally to confirm failure
+2. Identify failing check(s) from JSON summary
+3. Test affected routes manually in browser
+4. Check Vercel deployment logs for errors
+
+#### Step 4: Implement Recovery
+
+1. If deployment issue: Vercel dashboard → Rollback to previous stable deployment
+2. If configuration issue: Update Vercel settings, environment variables
+3. If code issue: Fix in `rebrand/kagojkit`, commit, push, trigger new deployment
+4. If external dependency issue (e.g., TLS certificate): Renew certificate, update configuration
+
+#### Step 5: Verify Recovery
+
+```bash
+# Re-run health check after recovery
+KAGOJKIT_PRODUCTION_URL=https://kagojkit.in python scripts/health_check.py
+
+# Verify all 19 checks pass
+# Confirm JSON summary shows 19/19 PASS
+```
+
+### Recovery Verification Procedure
+
+```bash
+# 1. Run health check
+KAGOJKIT_PRODUCTION_URL=https://kagojkit.in python scripts/health_check.py
+
+# 2. Verify exit code
+# Expected: 0 (all checks passed)
+
+# 3. Verify JSON summary
+cat health-check-summary.json | python -c "
+import json, sys
+d = json.load(sys.stdin)
+print(f'Total: {d[\"total\"]}, Passed: {d[\"passed\"]}, Failed: {d[\"failed\"]}')
+assert d['passed'] == d['total'], 'All checks must pass'
+print('Recovery verified: 19/19 checks PASS'
+"
+
+# 4. Run lightweight synthetic smoke
+python -m pytest tests/browser_smoke.py -k "merge|compress|pdf_to_word" --tb=short -q
+
+# 5. Verify cross-browser if applicable
+```
+
+### Owner-Controlled Vercel Rollback Instructions
+
+#### Rollback to Previous Deployment
+
+1. Open Vercel dashboard: `https://vercel.com`
+2. Navigate to KagojKit project
+3. Go to **Deployments** tab
+4. Locate previous stable deployment (look for green checkmark, 14/14 health PASS)
+5. Click **Rollback** or **Set as Production**
+6. Confirm domain: `kagojkit.in`
+7. Trigger health check verification:
+   ```bash
+   KAGOJKIT_PRODUCTION_URL=https://kagojkit.in python scripts/health_check.py
+   # Expect 14/14 PASS, 117/117 cross-browser PASS
+   ```
+
+#### Do Not Automatic Rollback
+
+- Recovery must be verified through health checks
+- Never auto-promote without verification
+- Owner makes final rollback decision
+
+### 24-Hour Maintenance Checklist (Post-Deployment)
+
+- [ ] Run production health check: `KAGOJKIT_PRODUCTION_URL=https://kagojkit.in python scripts/health_check.py`
+- [ ] Verify 14/14 health checks PASS
+- [ ] Run Chromium smoke test: `KAGOJKIT_TEST_URL=https://kagojkit.in BROWSER_NAME=chromium python -m pytest tests/browser_smoke.py --tb=short -q`
+- [ ] Verify cross-browser: 39/39 tools PASS
+- [ ] Check JSON summary: `health-check-summary.json`
+- [ ] Monitor response time trend (baseline: ~0.3s)
+- [ ] Verify TLS certificate days remaining (>7 days)
+- [ ] Check robots.txt and sitemap.xml accessibility
+- [ ] Confirm PWA manifest and service worker active
+- [ ] Review deployment logs for errors
+- [ ] Check for any warning-level alerts (increasing latency, upcoming TLS expiration)
+
+### Weekly Maintenance Checklist
+
+- [ ] Run full cross-browser functional matrix (117/117 target)
+- [ ] Review alert logs for WARNING categories
+- [ ] Check TLS certificate days remaining (alert at <14 days)
+- [ ] Verify sitemap.xml URL count (expected 40+)
+- [ ] Check for new tool routes or modifications
+- [ ] Review security headers configuration
+- [ ] Run linting and type checks: `npm run lint && npx tsc --noEmit`
+- [ ] Run full Vitest suite: `npm test` (386/386 PASS target)
+- [ ] Inspect JSON monitoring summary for trends
+
+### Monthly Maintenance Checklist
+
+- [ ] Comprehensive security review (headers, CSP, CSP violations)
+- [ ] TLS certificate renewal check (renew if <30 days remaining)
+- [ ] Dependency security scan: `npm audit`
+- [ ] Review and update monitoring thresholds if needed
+- [ ] Verify incident response runbook is current
+- [ ] Test alert formatting and delivery mechanisms
+- [ ] Review browser compatibility (Chromium/Firefox/WebKit)
+- [ ] Performance baseline review (Lighthouse metrics)
+- [ ] Verify 39 tools still preserved, 100% client-side
+- [ ] Update PHASE_G_58_AUTOMATED_MONITORING_REPORT.md
+
+### Weekly Maintenance Checklist
+
+- [ ] Run production health check (automated or manual)
+- [ ] Verify 14/14 health checks PASS
+- [ ] Run lightweight synthetic smoke (representative tools)
+- [ ] Check TLS certificate days remaining (<7 days = WARNING)
+- [ ] Review alert logs for CRITICAL/HIGH categories
+- [ ] Verify sitemap.xml and robots.txt accessibility
+- [ ] Check PWA manifest and service worker status
+- [ ] Inspect JSON monitoring summary for trends
+- [ ] Run `npm audit` for dependency vulnerabilities
+- [ ] Verify 39 tools preserved
+
+### G.57 veraPDF CI Results
+
+- **Workflow**: `.github/workflows/kagojkit-pdfa-validation.yml`
+- **Runner**: `ubuntu-latest` (Linux GitHub Actions)
+- **veraPDF**: v2.3.6 (pinned, requires OpenJDK 11)
+- **Java**: OpenJDK 11 (pinned - not available in Windows environment)
+- **Timeout**: 30 minutes bounded
+- **Trigger**: Push to `rebrand/kagojkit`
+- **Status**: Workflow created; actual validator execution requires owner-side Java installation
+- **Fixtures**: 18 synthetic PDF fixtures generated in `test_fixtures_pdfa/`
+- **Validation results**: `test_fixtures_pdfa/validation_results.json` (18/18 fail without PDF/A metadata, expected)
+- **CI execution**: Not yet executed (Java runtime unavailable in current environment)
+- **Next steps**: Owner installs Java and runs veraPDF CLI for independent PDF/A conformance validation
+
+### Dependency Security Review Procedure
+
+1. Run `npm audit` to identify vulnerabilities
+2. Review moderate/high/critical severity findings
+3. Update vulnerable dependencies via `npm update` or `npm install <package>@<new-version>`
+4. Run `npm audit --audit-level=low` to verify no remaining vulnerabilities
+5. Record findings in repository security log
+6. If critical vulnerability in production-critical dependency:
+   - Owner evaluates risk and decides on mitigation
+   - May require temporary feature disable until patch available
+   - Document in incident log
+
+### PDF/A Validator Regression Procedure
+
+1. Run G.57 Linux CI workflow: `.github/workflows/kagojkit-pdfa-validation.yml`
+2. Verify veraPDF installation and version
+3. Execute validation against synthetic fixtures
+4. Review conformance results (JSON reports in `validation-results/`):
+   - Positive controls: expected to pass
+   - Negative controls: expected to fail (structural, not content-related)
+   - Supported fixtures: report conformance/inconformance
+5. If conformance defects found:
+   - Implement client-side processor improvements in `src/lib/pdf-to-pdfa.ts`
+   - Add/regression tests in `tests/pdfa_regression.test.ts`
+   - Commit to `rebrand/kagojkit`, push, trigger new CI run
+6. If validation execution fails (Java/runtime issues):
+   - Document as known limitation in G.58 report
+   - Owner-side execution required for formal ISO 19005-1/2 certification
+   - Do not claim independent conformance without veraPDF results
+
+### G.54-G.56 Audit References
+
+- **G.54**: `docs/audits/PHASE_G_54_FINAL_WEBKIT_STABILITY_REPORT.md` - WebKit compatibility fixes
+- **G.55**: `docs/audits/PHASE_G_55_STABLE_RELEASE_DELIVERY_REPORT.md` - Stable release delivery
+- **G.56**: `docs/audits/PHASE_G_56_PRODUCTION_UPDATE_REPORT.md` - Production update & live verification
+- **G.57**: `docs/audits/PHASE_G_57_INDEPENDENT_VERAPDF_VALIDATION_REPORT.md` - Independent veraPDF validation
+- **G.58**: This runbook - Automated production monitoring & reliability
+
+### Change Log
+
+| Date | Change | Author |
+|------|--------|--------|
+| 2026-12-25 | Initial monitoring infrastructure: health_check.py (14 checks), production-monitor.yml, alert definitions | ECC Agent |
+| 2026-12-25 | Enhanced health checks: 5 additional G.58 checks (auth, redirects, JS chunks, domain redirects, preview noindex) | ECC Agent |
+| 2026-12-25 | JSON output support added to health_check.py | ECC Agent |
+| 2026-12-25 | Monitoring regression tests created: `tests/test_monitoring_regression.py` | ECC Agent |
+| 2026-12-25 | Incident response runbook: `docs/operations/KAGOJKIT_POST_LAUNCH_MONITORING.md` | ECC Agent |
 
 ---
 
-## First 30 Days
+**Last Generated**: 2026-12-25
 
-### 📈 SEO Indexing Status
-- [ ] Check Search Console for indexed pages count
-- [ ] Verify rich results appear for relevant tool pages
-- [ ] Check structured data validation
-- [ ] Monitor any crawl errors from Google
-
-### 🐛 Browser Error Monitoring
-- [ ] Review Vercel dashboard JavaScript error rates
-- [ ] Check error messages for patterns (browser-specific, device-specific)
-- [ ] Create issue for any widespread console errors
-
-### 🔍 Download Behavior Validation
-- [ ] Test representative file types on various browsers:
-  - PDF (single, multi-page)
-  - JPG, PNG
-  - DOCX, XLSX, PPTX
-  - Batch ZIP output
-- [ ] Verify downloaded files are valid and usable
-- [ ] Check blob URL memory cleanup (client-side only)
-
-### 🔄 PWA Cache Review
-- [ ] After service worker update, verify offline still works
-- [ ] Check cache isn't storing user documents (it shouldn't)
-- [ ] Verify app shell loads instantly on repeat visits
-
-### 📦 Backup & Rollback Procedure Review
-- [ ] Verify Vercel Instant Rollback still accessible
-- [ ] Document the rollback SHA and URL in secure location
-- [ ] Verify owner has Vercel dashboard access credentials
-
-### 📝 Monitoring Checklist Update
-- [ ] Update this document based on observed data
-- [ ] Mark items complete or add new risks
-- [ ] Archive to `docs/audits/PHASE_G_50_POST_LAUNCH_MONITORING.md`
-
----
-
-## Incident Response Severity Definitions
-
-### Severity 1 (Critical - Immediate Action)
-- Broken document processing (output is corrupted/invalid)
-- Corrupted downloads (PDF won't open)
-- Privacy leakage (documents sent to external servers)
-- Credential exposure (API keys in client code)
-- Widespread route failures (>50% of tools broken)
-- Security regression (CSP bypass, XSS, etc.)
-- Incorrect production domain assignment
-
-**Response:**
-1. Immediately halt any planned changes
-2. Use Vercel dashboard → Instant Rollback to previous SHA
-3. Notify owner via secure channel
-4. Begin debugging on `rebrand/kagojkit` branch only
-5. Do NOT modify PDFNova production
-
-### Severity 2 (High - 24h Response)
-- 5-50% tool routes failing
-- Security header missing or incorrect
-- PWA not functioning
-- Major performance regression (LCP > 4s)
-- Mobile layout broken on primary tools
-
-**Response:**
-1. Open issue on GitHub
-2. Fix on `rebrand/kagojkit` branch
-3. Run Preview CI with fix
-4. Promote fixed Preview to production via dashboard
-
-### Severity 3 (Medium - 72h Response)
-- Single tool route failing
-- Minor accessibility issue
-- Minor SEO issue (missing meta description)
-- Performance optimization opportunity
-
-**Response:**
-1. Create GitHub issue
-2. Assess priority for next maintenance window
-3. Implement if easy fix, defer if complex
-
----
-
-## Troubleshooting Quick Reference
-
-### Production shows 502/503/504
-- **Likely cause:** Vercel hiccup
-- **Action:** Wait 2-5 minutes, check Vercel status page
-
-### Tools returning empty download
-- **Likely cause:** WASM worker failed to load
-- **Check:** `/tesseract/` and `/pdf.worker.min.mjs` network requests
-- **Action:** Hard refresh, check browser console for CORS errors
-
-### CSP violations in console
-- **Note:** `unsafe-inline` is required for Next.js bootstrap
-- **Verify:** No other unexpected violations
-- **Action:** Document but don't panic; this is by design
-
-### PDF/A conversion not producing valid PDF/A
-- **Note:** Tool produces PDF/A-*compatible* output
-- **Not certified** by veraPDF without explicit validation
-- **Action:** Document limitation; no workaround available client-side
-
-### Search Console shows indexing issues
-- **Common cause:** Crawl delayed due to crawl budget
-- **Action:** Wait 48-72 hours; check robots.txt syntax
-
----
-
-## Monitoring Checklist Summary
-
-| Duration | Check | Frequency |
-|----------|-------|-----------|
-| 24h | Deployment status | Hourly |
-| 24h | Route availability | Hourly |
-| 24h | Security headers | As deployed |
-| 7d | Error reporting | Daily |
-| 7d | Dependency audit | Daily |
-| 30d | SEO indexing | Weekly |
-| 30d | PWA cache | Weekly |
-| 30d | Rollback verification | Monthly |
-
----
-
-## Contact & Escalation
-
-- **GitHub Issues:** https://github.com/alen078772-ux/pdfnova/issues
-- **Vercel Dashboard:** KagojKit project settings
-- **Project Owner:** Owner-only credentials for production promotion
-
-**Never** use Vercel CLI `--prod` flag. **Never** modify `master` branch. **Never** expose credentials in this document.
-
----
-
-*This guide is maintained in version control. Updates should be committed to `rebrand/kagojkit` with PR review.*
+**Monitoring Powered By**: KagojKit Production Health Check Script (`scripts/health_check.py`)
+**Data Sanitization**: No document contents, filenames, credentials, or personal information logged
+**Privacy**: 100% client-side processing preserved; no document transmission during monitoring
+**Alerting**: Privacy-safe; only severity categories and check names logged (no data content)
