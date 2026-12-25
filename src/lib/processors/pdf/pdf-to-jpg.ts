@@ -14,17 +14,18 @@ import {
 } from "@/lib/processors/shared/files";
 import type { ProcessingResult } from "@/types/file-tool";
 
-export interface PdfToJpgOptions {
+export interface PdfToImageOptions {
   readonly scale: number;
   readonly quality: number;
+  readonly format: "jpeg" | "png";
 }
 
 /**
- * Render all pages of a browser PDF File into JPG images (or a ZIP archive for multi-page PDFs).
+ * Render all pages of a browser PDF File into JPEG or PNG images (or a ZIP archive for multi-page PDFs).
  */
-export async function pdfFileToJpg(
+export async function pdfFileToImage(
   file: File,
-  options: PdfToJpgOptions
+  options: PdfToImageOptions
 ): Promise<ProcessingResult> {
   const bytes = await readFileAsBytes(file);
   const pdfjs = await getPdfJs();
@@ -75,11 +76,12 @@ export async function pdfFileToJpg(
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
         await page.render({ canvas, viewport }).promise;
-        const jpgBlob = await canvasToBlob(canvas, "image/jpeg", quality);
+        const format = options.format === "png" ? "image/png" : "image/jpeg";
+        const imageBlob = await canvasToBlob(canvas, format, options.quality);
 
         return {
-          blob: jpgBlob,
-          filename: buildOutputFilename(file.name, "page-1", "jpg"),
+          blob: imageBlob,
+          filename: buildOutputFilename(file.name, `page-1`, options.format),
         };
       } finally {
         disposeCanvas(canvas);
@@ -103,34 +105,34 @@ export async function pdfFileToJpg(
         throw new ProcessingError("Canvas 2D context is unavailable.");
       }
 
-      let jpgBlob: Blob;
+      let imageBlob: Blob;
       try {
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
         await page.render({ canvas, viewport }).promise;
-        jpgBlob = await canvasToBlob(canvas, "image/jpeg", quality);
+        const format = options.format === "png" ? "image/png" : "image/jpeg";
+        imageBlob = await canvasToBlob(canvas, format, options.quality);
       } finally {
         disposeCanvas(canvas);
         page.cleanup();
       }
 
-      const jpgBuffer = await jpgBlob.arrayBuffer();
-      zip.file(`${baseName}-page-${pageNum}.jpg`, jpgBuffer);
+      const imageBuffer = await imageBlob.arrayBuffer();
+      zip.file(`${baseName}-page-${pageNum}.${options.format}`, imageBuffer);
     }
 
     const zipBlob = await zip.generateAsync({ type: "blob" });
     if (zipBlob.size === 0) {
-      throw new ProcessingError("Generated ZIP archive was empty.");
+      throw new ProcessingError(`Generated ${options.format.toUpperCase()} ZIP archive was empty.`);
     }
 
     return {
       blob: zipBlob,
-      filename: buildOutputFilename(file.name, "jpg-pages", "zip"),
+      filename: buildOutputFilename(file.name, ` ${options.format.toUpperCase()}-pages`, "zip"),
     };
   } finally {
     await pdfDocument.cleanup().catch(() => {});
     await loadingTask.destroy().catch(() => {});
   }
 }
-

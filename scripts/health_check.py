@@ -58,6 +58,9 @@ EXPECTED_ROBOTS_DIRECTIVES = ["Allow: /", "Sitemap:"]
 LATENCY_WARNING_THRESHOLD = 3.0  # seconds - warning if exceeded
 LATENCY_CRITICAL_THRESHOLD = 5.0  # seconds - fail if exceeded
 
+# G.59 PDF-to-image conversion check
+PDF_IMAGE_ROUTE = "/pdf-to-jpg"
+
 
 def make_request(url, retries=MAX_RETRIES, timeout=REQUEST_TIMEOUT):
     """Make an HTTP request with retries and timeout."""
@@ -262,6 +265,19 @@ def check_unexpected_redirects():
     return {"name": "Unexpected redirects", "status": "FAIL", "detail": f"Unexpected redirect: {resp.url}"}
 
 
+def check_pdf_to_image():
+    """Check PDF-to-image conversion endpoint availability."""
+    url = f"{PRODUCTION_URL}{PDF_IMAGE_ROUTE}"
+    resp, elapsed, error = make_request(url)
+    if error or resp is None:
+        return {"name": "PDF-to-image conversion", "status": "FAIL", "detail": f"Error: {error}"}
+    if resp.status_code == 200:
+        return {"name": "PDF-to-image conversion", "status": "PASS", "detail": f"Endpoint available ({elapsed:.2f}s)"}
+    if resp.status_code == 404:
+        return {"name": "PDF-to-image conversion", "status": "FAIL", "detail": "PDF-to-image endpoint not found (404)"}
+    return {"name": "PDF-to-image conversion", "status": "FAIL", "detail": f"HTTP {resp.status_code}"}
+
+
 def check_response_time():
     """Check response time regression."""
     url = f"{PRODUCTION_URL}/"
@@ -399,6 +415,7 @@ def run_all_checks():
         check_js_chunk_availability,
         check_production_domain_redirects,
         check_preview_noindex,
+    check_pdf_to_image,
     ]
 
     results = []

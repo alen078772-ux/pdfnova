@@ -14,7 +14,7 @@ import {
   type JpgToPdfPageSize,
 } from "@/lib/processors/pdf/jpg-to-pdf";
 import { mergePdfFiles } from "@/lib/processors/pdf/merge-pdf";
-import { pdfFileToJpg } from "@/lib/processors/pdf/pdf-to-jpg";
+import { pdfFileToImage } from "@/lib/processors/pdf/pdf-to-jpg";
 import {
   rotatePdfFile,
   type RotationAngle,
@@ -284,13 +284,16 @@ export function PdfToJpgWorkspace({
 }: CorePdfWorkspaceProps) {
   const [scale, setScale] = useState(1.5);
   const [quality, setQuality] = useState(0.9);
+  const [format, setFormat] = useState<"jpeg" | "png">("jpeg");
 
   return (
     <ActiveToolShell
       toolName={toolName}
       uploadConfig={uploadConfig}
-      actionLabel="Convert to JPG"
-      onProcess={(files) => pdfFileToJpg(files[0], { scale, quality })}
+      actionLabel="Convert to Image"
+      onProcess={(files) =>
+        pdfFileToImage(files[0], { scale, quality, format })
+      }
       renderControls={({ isProcessing }) => (
         <div className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -318,7 +321,7 @@ export function PdfToJpgWorkspace({
               htmlFor="pdf-jpg-quality"
               className="text-sm font-medium text-foreground"
             >
-              JPEG Quality ({Math.round(quality * 100)}%)
+              Quality ({Math.round(quality * 100)}%)
             </label>
             <input
               id="pdf-jpg-quality"
@@ -331,6 +334,25 @@ export function PdfToJpgWorkspace({
               onChange={(e) => setQuality(Number(e.target.value))}
               className="h-10 w-full accent-primary"
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="pdf-jpg-format"
+              className="text-sm font-medium text-foreground"
+            >
+              Output Format
+            </label>
+            <select
+              id="pdf-jpg-format"
+              value={format}
+              disabled={isProcessing}
+              onChange={(e) => setFormat(e.target.value as "jpeg" | "png")}
+              className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="jpeg">JPEG (Smaller file, photographic)</option>
+              <option value="png">PNG (Lossless, transparency)</option>
+            </select>
           </div>
         </div>
       )}
