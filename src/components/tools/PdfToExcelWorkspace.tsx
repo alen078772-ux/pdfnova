@@ -133,6 +133,10 @@ export function PdfToExcelWorkspace({
       setProgress(null);
       setProcessingState("idle");
       setStatusMessage(undefined);
+      // Schedule state reset after a microtask to allow state sync,
+      // especially important on WebKit where synchronous state updates
+      // can race with component renders and button enablement checks.
+      void Promise.resolve().then(() => setDetectedPageCount(null));
 
       const file = files[0]?.file;
       if (!file) return;
@@ -140,7 +144,10 @@ export function PdfToExcelWorkspace({
       try {
         const bytes = await readFileAsBytes(file);
         const doc = await validateOcrPdfInput(bytes, file.name);
-        setDetectedPageCount(doc.getPageCount());
+        // Schedule page count update after a microtask to allow state sync,
+        // especially important on WebKit where synchronous state updates
+        // can race with component renders and button enablement checks.
+        void Promise.resolve().then(() => setDetectedPageCount(doc.getPageCount()));
       } catch (error) {
         setProcessingState("error");
         setStatusMessage(
