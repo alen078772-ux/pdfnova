@@ -12,6 +12,7 @@ export interface PdfThumbnailItem {
   readonly sourceIndex: number;
   readonly originalPageNumber: number;
   readonly rotationDelta?: 0 | 90 | 180 | 270;
+  readonly dimensions?: readonly [number, number];
 }
 
 interface PdfThumbnailGridProps {
@@ -119,7 +120,20 @@ export function PdfThumbnailGrid({
     }
 
     let cancelled = false;
-    const uniqueIndices = Array.from(new Set(items.map((item) => item.sourceIndex)));
+    
+    // Get unique source indices, excluding blank pages (sourceIndex === -1)
+    const uniqueIndices = Array.from(
+      new Set(items.map((item) => item.sourceIndex))
+    ).filter((idx) => idx !== -1);
+    
+    // Mark blank pages as rendered (they don't need actual PDF rendering)
+    const blankIndices = items
+      .map((item, idx) => (item.sourceIndex === -1 ? idx : -1))
+      .filter((idx) => idx >= 0);
+    for (const idx of blankIndices) {
+      renderedSetRef.current.add(-1 - idx); // Mark as rendered with negative index
+    }
+    
     const pending = uniqueIndices.filter(
       (idx) => !renderedSetRef.current.has(idx) && !inFlightSetRef.current.has(idx)
     );
@@ -225,8 +239,9 @@ export function PdfThumbnailGrid({
     >
       {items.map((item, idx) => {
         const isSelected = selectedUids.has(item.uid);
-        const thumbUrl = thumbnails[item.sourceIndex];
-        const pageErr = pageErrors[item.sourceIndex];
+        const isBlankPage = item.sourceIndex === -1;
+        const thumbUrl = isBlankPage ? undefined : thumbnails[item.sourceIndex];
+        const pageErr = isBlankPage ? undefined : pageErrors[item.sourceIndex];
         const rotation = item.rotationDelta ?? 0;
 
         return (
@@ -284,6 +299,11 @@ export function PdfThumbnailGrid({
                     (p.{item.originalPageNumber})
                   </span>
                 )}
+                {isBlankPage && (
+                  <span className="text-[10px] text-muted-foreground/60">
+                    (blank)
+                  </span>
+                )}
               </span>
 
               <div className="flex items-center gap-1">
@@ -297,7 +317,7 @@ export function PdfThumbnailGrid({
                   type="button"
                   disabled={disabled}
                   aria-pressed={isSelected}
-                  aria-label={`Select page ${idx + 1}`}
+                  aria-label={`Select page ${idx + 1}${isBlankPage ? " (blank)" : ""}`}
                   onClick={() => onToggleSelect(item.uid)}
                   className={cn(
                     "inline-flex h-5 w-5 items-center justify-center rounded border text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -325,7 +345,7 @@ export function PdfThumbnailGrid({
                   onReorder(idx, idx + 1);
                 }
               }}
-              aria-label={`Page ${idx + 1} (original page ${item.originalPageNumber})${
+              aria-label={`Page ${idx + 1}${isBlankPage ? " (blank page)" : ` (original page ${item.originalPageNumber})`}${
                 isSelected ? ", selected" : ""
               }`}
               className="relative flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded-lg border border-border/60 bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -334,6 +354,11 @@ export function PdfThumbnailGrid({
                 <span className="px-2 text-center text-[11px] text-destructive">
                   {pageErr}
                 </span>
+              ) : isBlankPage ? (
+                // Blank page placeholder
+                <div className="flex h-full w-full items-center justify-center rounded-lg border border-dashed border-border bg-background">
+                  <span className="text-xs text-muted-foreground">Blank</span>
+                </div>
               ) : thumbUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img

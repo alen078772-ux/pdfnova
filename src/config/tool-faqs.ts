@@ -329,6 +329,21 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
         answer:
           "No. All modifications are performed in browser memory using pdf-lib. Your original file remains unchanged in your device's memory.",
       },
+      {
+        question: "Can I select and reorder multiple pages at once?",
+        answer:
+          "Yes. Click thumbnails to select multiple non-consecutive pages, then drag them to reorder or use selection-based operations like Duplicate, Rotate, or Delete.",
+      },
+      {
+        question: "How do I start with a clean page order?",
+        answer:
+          "Use the Reset Order button to return pages to their original PDF sequence.",
+      },
+      {
+        question: "Can I export pages with N-up layout (multiple pages per sheet)?",
+        answer:
+          "Yes, use the N-up layout option to arrange 1, 2, 4, 6, 9, or 16 pages per sheet with customizable orientation and output size.",
+      },
     ],
     relatedToolIds: ["merge-pdf", "split-pdf", "delete-pdf-pages"],
   },
