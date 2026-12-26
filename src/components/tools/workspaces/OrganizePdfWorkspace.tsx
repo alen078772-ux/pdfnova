@@ -9,6 +9,9 @@ import {
   RotateCw,
   Square,
   Trash2,
+  PlusCircle,
+  Shuffle,
+  ChevronDown,
 } from "lucide-react";
 import { DownloadButton } from "@/components/tools/DownloadButton";
 import { FileUploadZone } from "@/components/tools/FileUploadZone";
@@ -18,8 +21,13 @@ import {
   createInitialOrganizePages,
   deleteOrganizePages,
   duplicateOrganizePages,
+  insertBlankPages as insertBlankPagesCore,
+  insertBlankPagesAtSelection,
+  insertBlankPagesAtEnd,
   organizePdfFile,
   reorderOrganizePages,
+  reverseOrganizePages,
+  reverseSelectedPages,
   rotateOrganizePages,
   type OrganizePageItem,
 } from "@/lib/processors/pdf/organize-pdf";
@@ -31,6 +39,17 @@ import type {
   SelectedFileItem,
   ToolUploadConfig,
 } from "@/types/file-tool";
+
+// Page size presets
+const PAGE_SIZES = {
+  A4: [595, 842] as [number, number],
+  A3: [842, 1191] as [number, number],
+  A5: [420, 595] as [number, number],
+  LETTER: [612, 792] as [number, number],
+  LEGAL: [612, 1008] as [number, number],
+} as const;
+
+type PageSizeKey = keyof typeof PAGE_SIZES;
 
 export interface OrganizePdfWorkspaceProps {
   readonly toolName: string;
@@ -47,9 +66,12 @@ export function OrganizePdfWorkspace({
   const [selectedUids, setSelectedUids] = useState<Set<string>>(new Set());
   const [status, setStatus] = useState<ProcessingState>("idle");
   const [statusMessage, setStatusMessage] = useState<string>(
-    "Select a PDF file above to preview, reorder, rotate, duplicate, or delete pages locally."
+    "Select a PDF file above to preview, reorder, rotate, duplicate, delete, reverse, or insert blank pages locally."
   );
   const [result, setResult] = useState<ProcessingResult | null>(null);
+  const [insertCount, setInsertCount] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<PageSizeKey>("A4");
+  const [showBlankMenu, setShowBlankMenu] = useState<boolean>(false);
 
   const activeFile = selectedFiles[0]?.file ?? null;
 
@@ -63,7 +85,7 @@ export function OrganizePdfWorkspace({
     if (nextFiles.length === 0) {
       setStatus("idle");
       setStatusMessage(
-        "Select a PDF file above to preview, reorder, rotate, duplicate, or delete pages locally."
+        "Select a PDF file above to preview, reorder, rotate, duplicate, delete, reverse, or insert blank pages locally."
       );
     } else {
       setStatus("idle");
@@ -79,7 +101,7 @@ export function OrganizePdfWorkspace({
     setResult(null);
     setStatus("idle");
     setStatusMessage(
-      `${pageCount} ${pageCount === 1 ? "page" : "pages"} loaded. Drag pages or select pages to rotate, duplicate, or delete.`
+      `${pageCount} ${pageCount === 1 ? "page" : "pages"} loaded. Drag pages or select pages to reorder, rotate, duplicate, delete, reverse, or insert blank pages.`
     );
   }, []);
 
@@ -151,6 +173,99 @@ export function OrganizePdfWorkspace({
       setStatus("error");
       setStatusMessage(getErrorMessage(error, "Cannot delete all pages."));
     }
+  };
+
+  const handleReverseOrder = () => {
+    if (pages.length <= 1) return;
+    const next = reverseOrganizePages(pages);
+    setPages(next);
+    setSelectedUids(new Set());
+    setResult(null);
+    setStatus("idle");
+    setStatusMessage("Reversed page order.");
+  };
+
+  const handleReverseSelected = () => {
+    if (selectedUids.size <= 1) return;
+    const next = reverseSelectedPages(pages, selectedUids);
+    setPages(next);
+    setSelectedUids(new Set());
+    setResult(null);
+    setStatus("idle");
+    setStatusMessage(
+      `Reversed ${selectedUids.size} selected ${selectedUids.size === 1 ? "page" : "pages"}.`
+    );
+  };
+
+  const handleInsertBlankPages = (positions: number[]) => {
+    if (pages.length === 0) return;
+    if (insertCount < 1) return;
+    const dimensions = PAGE_SIZES[pageSize];
+    const next = insertBlankPagesCore(pages, positions, dimensions);
+    setPages(next);
+    setSelectedUids(new Set());
+    setResult(null);
+    setStatus("idle");
+    setInsertCount(1);
+    setStatusMessage(
+      `Inserted ${positions.length} blank ${positions.length === 1 ? "page" : "pages"}.`
+    );
+  };
+
+  const handleInsertBlankBeforeSelected = () => {
+    if (selectedUids.size === 0) return;
+    setShowBlankMenu(false);
+    const dimensions = PAGE_SIZES[pageSize];
+    const next = insertBlankPagesAtSelection(
+      pages,
+      selectedUids,
+      true,
+      insertCount,
+      dimensions
+    );
+    setPages(next);
+    setSelectedUids(new Set());
+    setResult(null);
+    setStatus("idle");
+    setInsertCount(1);
+    setStatusMessage(
+      `Inserted ${insertCount} blank ${insertCount === 1 ? "page" : "pages"} before selected pages.`
+    );
+  };
+
+  const handleInsertBlankAfterSelected = () => {
+    if (selectedUids.size === 0) return;
+    setShowBlankMenu(false);
+    const dimensions = PAGE_SIZES[pageSize];
+    const next = insertBlankPagesAtSelection(
+      pages,
+      selectedUids,
+      false,
+      insertCount,
+      dimensions
+    );
+    setPages(next);
+    setSelectedUids(new Set());
+    setResult(null);
+    setStatus("idle");
+    setInsertCount(1);
+    setStatusMessage(
+      `Inserted ${insertCount} blank ${insertCount === 1 ? "page" : "pages"} after selected pages.`
+    );
+  };
+
+  const handleInsertBlankAtEnd = () => {
+    setShowBlankMenu(false);
+    const dimensions = PAGE_SIZES[pageSize];
+    const next = insertBlankPagesAtEnd(pages, insertCount, dimensions);
+    setPages(next);
+    setSelectedUids(new Set());
+    setResult(null);
+    setStatus("idle");
+    setInsertCount(1);
+    setStatusMessage(
+      `Inserted ${insertCount} blank ${insertCount === 1 ? "page" : "pages"} at the end.`
+    );
   };
 
   const handleResetOrder = () => {
@@ -234,6 +349,120 @@ export function OrganizePdfWorkspace({
                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Duplicate</span>
                 </button>
+
+                <button
+                  type="button"
+                  disabled={isProcessing || pages.length === 1}
+                  onClick={handleReverseOrder}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Reverse</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isProcessing || selectedUids.size === 0}
+                  onClick={handleReverseSelected}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Reverse Selected</span>
+                </button>
+
+                <div className="relative">
+                  <button
+                    type="button"
+                    disabled={isProcessing}
+                    onClick={() => setShowBlankMenu(!showBlankMenu)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-secondary disabled:opacity-50"
+                  >
+                    <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Insert Blank</span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform ${
+                        showBlankMenu ? "rotate-180" : ""
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {showBlankMenu && (
+                    <div className="absolute top-full left-0 z-50 mb-2 w-48 rounded-lg border border-border bg-card p-2 shadow-lg">
+                      <div className="space-y-2">
+                        <select
+                          value={pageSize}
+                          onChange={(e) =>
+                            setPageSize(e.target.value as PageSizeKey)
+                          }
+                          className="w-full rounded border border-border bg-background px-2 py-1 text-xs"
+                          aria-label="Page size"
+                        >
+                          {Object.entries(PAGE_SIZES).map(([key, dims]) => (
+                            <option key={key} value={key}>
+                              {key} ({dims[0]}×{dims[1]}pt)
+                            </option>
+                          ))}
+                        </select>
+
+                        <select
+                          value={insertCount}
+                          onChange={(e) =>
+                            setInsertCount(
+                              Math.max(1, Math.min(99, parseInt(e.target.value, 10) || 1))
+                            )
+                          }
+                          disabled={isProcessing}
+                          className="w-full rounded border border-border bg-background text-center text-xs"
+                          aria-label="Number of blank pages"
+                        >
+                          {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                            <option key={n} value={n}>{n}</option>
+                          ))}
+                        </select>
+
+                        {selectedUids.size > 0 ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isProcessing}
+                              onClick={handleInsertBlankBeforeSelected}
+                              className="w-full rounded border border-border bg-card px-2 py-1 text-left text-xs font-medium text-foreground hover:bg-secondary"
+                            >
+                              Before Selected
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isProcessing}
+                              onClick={handleInsertBlankAfterSelected}
+                              className="w-full rounded border border-border bg-card px-2 py-1 text-left text-xs font-medium text-foreground hover:bg-secondary"
+                            >
+                              After Selected
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isProcessing}
+                            onClick={() => handleInsertBlankPages([0])}
+                            className="w-full rounded border border-border bg-card px-2 py-1 text-left text-xs font-medium text-foreground hover:bg-secondary"
+                          >
+                            At Beginning
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={isProcessing}
+                          onClick={handleInsertBlankAtEnd}
+                          className="w-full rounded border border-border bg-card px-2 py-1 text-left text-xs font-medium text-foreground hover:bg-secondary"
+                        >
+                          At End
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 <button
                   type="button"

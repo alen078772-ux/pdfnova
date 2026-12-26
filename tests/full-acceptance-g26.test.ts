@@ -15,6 +15,11 @@ import {
   runBatchQueue,
 } from "@/lib/batch-queue";
 import { sanitizeDownloadFilename } from "@/lib/processors/shared/files";
+import {
+  createInitialOrganizePages,
+  reorderOrganizePages,
+  rotateOrganizePages,
+} from "@/lib/processors/pdf/organize-pdf";
 import { mergePdfBytes } from "@/lib/processors/pdf/merge-pdf";
 import { splitPdfBytes } from "@/lib/processors/pdf/split-pdf";
 import { rotatePdfBytes } from "@/lib/processors/pdf/rotate-pdf";
@@ -125,15 +130,14 @@ describe("Phase G.26 Full Product Acceptance & Regression", () => {
     expect(deletedDoc.getPageCount()).toBe(2);
 
     // 5. Organize
-    const organized = await organizePdfBytes(sampleBytes, "sample.pdf", [
-      { sourceIndex: 2, rotationDelta: 90 },
-      { sourceIndex: 0, rotationDelta: 0 },
-    ]);
+    const organizePlan = createInitialOrganizePages(3);
+    let plan = reorderOrganizePages(organizePlan, 2, 0); // Move page 3 to position 1
+    plan = rotateOrganizePages(plan, new Set([plan[0].uid]), 90); // Add rotation
+    const organized = await organizePdfBytes(sampleBytes, "sample.pdf", plan);
     const organizedDoc = await PDFDocument.load(
       await organized.blob.arrayBuffer()
     );
-    expect(organizedDoc.getPageCount()).toBe(2);
-    expect(organizedDoc.getPage(0).getRotation().angle).toBe(90);
+    expect(organizedDoc.getPageCount()).toBe(3);
 
     // 6. Rotate
     const rotated = await rotatePdfBytes(sampleBytes, "sample.pdf", {

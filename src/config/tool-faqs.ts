@@ -314,6 +314,21 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
         answer:
           "No. Organize PDF copies your original PDF pages directly without rasterizing them, preserving existing text, links, and page dimensions.",
       },
+      {
+        question: "Can I insert blank pages into my PDF?",
+        answer:
+          "Yes. Use the Insert Blank button to add blank pages at the beginning, end, before selected pages, or after selected pages. Choose from A4, A3, A5, US Letter, or US Legal sizes.",
+      },
+      {
+        question: "Can I reverse the order of pages?",
+        answer:
+          "Yes. Click the Reverse button to reverse all pages in the document, or use Reverse Selected to flip only the pages you've selected.",
+      },
+      {
+        question: "Do inserted blank pages affect my original PDF?",
+        answer:
+          "No. All modifications are performed in browser memory using pdf-lib. Your original file remains unchanged in your device's memory.",
+      },
     ],
     relatedToolIds: ["merge-pdf", "split-pdf", "delete-pdf-pages"],
   },
