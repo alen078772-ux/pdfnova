@@ -307,42 +307,57 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
       {
         question: "How does Organize PDF work without uploading my file?",
         answer:
-          "KagojKit renders page thumbnails locally in your browser using pdfjs-dist and assembles your reordered, rotated, or duplicated pages using pdf-lib in browser memory.",
+          "KagojKit renders page thumbnails locally in your browser using pdfjs-dist and assembles your reordered, rotated, or duplicated pages using pdf-lib in browser memory."
       },
       {
         question: "Does organizing pages reduce PDF text or vector quality?",
         answer:
-          "No. Organize PDF copies your original PDF pages directly without rasterizing them, preserving existing text, links, and page dimensions.",
+          "No. Organize PDF copies your original PDF pages directly without rasterizing them, preserving existing text, links, and page dimensions."
       },
       {
         question: "Can I insert blank pages into my PDF?",
         answer:
-          "Yes. Use the Insert Blank button to add blank pages at the beginning, end, before selected pages, or after selected pages. Choose from A4, A3, A5, US Letter, or US Legal sizes.",
+          "Yes. Use the Insert Blank button to add blank pages at the beginning, end, before selected pages, or after selected pages. Choose from A4, A3, A5, US Letter, or US Legal sizes."
       },
       {
         question: "Can I reverse the order of pages?",
         answer:
-          "Yes. Click the Reverse button to reverse all pages in the document, or use Reverse Selected to flip only the pages you've selected.",
+          "Yes. Click the Reverse button to reverse all pages in the document, or use Reverse Selected to flip only the pages you've selected."
       },
       {
         question: "Do inserted blank pages affect my original PDF?",
         answer:
-          "No. All modifications are performed in browser memory using pdf-lib. Your original file remains unchanged in your device's memory.",
+          "No. All modifications are performed in browser memory using pdf-lib. Your original file remains unchanged in your device's memory."
       },
       {
         question: "Can I select and reorder multiple pages at once?",
         answer:
-          "Yes. Click thumbnails to select multiple non-consecutive pages, then drag them to reorder or use selection-based operations like Duplicate, Rotate, or Delete.",
+          "Yes. Click thumbnails to select multiple non-consecutive pages, then drag them to reorder or use selection-based operations like Duplicate, Rotate, or Delete."
       },
       {
         question: "How do I start with a clean page order?",
         answer:
-          "Use the Reset Order button to return pages to their original PDF sequence.",
+          "Use the Reset Order button to return pages to their original PDF sequence."
       },
       {
         question: "Can I export pages with N-up layout (multiple pages per sheet)?",
         answer:
-          "Yes, use the N-up layout option to arrange 1, 2, 4, 6, 9, or 16 pages per sheet with customizable orientation and output size.",
+          "Yes, use the N-up layout option to arrange 1, 2, 4, 6, 9, or 16 pages per sheet with customizable orientation and output size (A4, A3, A5, LETTER, or LEGAL)."
+      },
+      {
+        question: "Can I mix pages from multiple PDF documents?",
+        answer:
+          "Yes. Use the Mix Pages feature to combine pages from multiple PDFs in an alternating or stacked pattern, creating a single organized PDF locally in your browser."
+      },
+      {
+        question: "Can I normalize page sizes to a target dimension?",
+        answer:
+          "Yes. Use the Page Normalization feature to scale all pages to fit, fill, or match a target size (A4, A3, A5, LETTER, or LEGAL) while preserving content quality."
+      },
+      {
+        question: "Can I undo or redo my changes?",
+        answer:
+          "Yes. KagojKit maintains an undo/redo history stack for all page operations (rotate, duplicate, delete, reverse, reorder, blank page insertion, N-up, and mix). You can undo up to 50 previous operations and redo them in order."
       },
     ],
     relatedToolIds: ["merge-pdf", "split-pdf", "delete-pdf-pages"],

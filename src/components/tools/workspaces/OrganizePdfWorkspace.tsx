@@ -24,12 +24,17 @@ import {
   insertBlankPages as insertBlankPagesCore,
   insertBlankPagesAtSelection,
   insertBlankPagesAtEnd,
+  mixPdfBytes,
+  normalizePageSizes,
+  createNUpPdf,
   organizePdfFile,
   reorderOrganizePages,
   reverseOrganizePages,
   reverseSelectedPages,
   rotateOrganizePages,
   type OrganizePageItem,
+  type PdfSource,
+  type NUpLayoutOptions,
 } from "@/lib/processors/pdf/organize-pdf";
 import { getErrorMessage } from "@/lib/processors/shared/errors";
 import { formatFileSize } from "@/lib/processors/shared/files";
@@ -56,6 +61,12 @@ export interface OrganizePdfWorkspaceProps {
   readonly uploadConfig: ToolUploadConfig;
 }
 
+// History entry for undo/redo
+interface HistoryEntry {
+  readonly pages: OrganizePageItem[];
+  readonly message: string;
+}
+
 export function OrganizePdfWorkspace({
   toolName,
   uploadConfig,
@@ -73,6 +84,11 @@ export function OrganizePdfWorkspace({
   const [pageSize, setPageSize] = useState<PageSizeKey>("A4");
   const [showBlankMenu, setShowBlankMenu] = useState<boolean>(false);
 
+  // Undo/Redo history
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [historyIndex, setHistoryIndex] = useState<number>(-1);
+  const canUndo = historyIndex >= 0;
+  const canRedo = historyIndex < history.length - 1;
   const activeFile = selectedFiles[0]?.file ?? null;
 
   const handleFilesChange = (nextFiles: SelectedFileItem[]) => {
