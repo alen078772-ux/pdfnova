@@ -2223,6 +2223,70 @@ class ToolTester:
             "details": ["FAIL: no functional test method mapped for this tool (inventory drift)"],
         }
 
+    def test_pdf_to_png(self) -> dict:
+        return self._run_conversion("pdf-to-png", "/pdf-to-png", "Convert to PNG", "png")
+
+    def test_pdf_to_webp(self) -> dict:
+        return self._run_conversion("pdf-to-webp", "/pdf-to-webp", "Convert to WebP", "webp")
+
+    def test_pdf_to_text(self) -> dict:
+        return self._run_conversion("pdf-to-text", "/pdf-to-text", "Extract Text", "text")
+
+    def test_pdf_to_svg(self) -> dict:
+        return self._run_conversion("pdf-to-svg", "/pdf-to-svg", "Convert to SVG", "svg")
+
+    def _run_conversion(self, tool, route, button, fmt):
+        result = {"tool": tool, "route": route, "status": "FAIL", "details": []}
+        self.page.goto(self.base_url + route, wait_until="networkidle")
+        file_input = self.page.locator('input[type="file"]')
+        file_input.set_input_files(self.fixtures["pdf_single"])
+        self.page.wait_for_timeout(500)
+        btn = self.page.get_by_role("button", name=button)
+        if btn.is_enabled():
+            btn.click()
+            if self.wait_for_processing():
+                content = self.get_download()
+                if content:
+                    ok = False
+                    if fmt == "png":
+                        import struct
+                        if content.startswith(b"\x89PNG\r\n\x1a\n") and len(content) > 33:
+                            w, h = struct.unpack(">II", content[16:24])
+                            ok = w > 0 and h > 0
+                            result["details"].append("PASS: PNG dimensions %dx%d" % (w, h))
+                    elif fmt == "webp":
+                        ok = content.startswith(b"RIFF") and b"WEBP" in content[:16]
+                        if ok:
+                            result["details"].append("PASS: WebP RIFF/WEBP header valid")
+                    elif fmt == "text":
+                        try:
+                            t = content.decode("utf-8", errors="strict")
+                            ok = len(t.strip()) > 0
+                            if ok:
+                                result["details"].append("PASS: UTF-8 text decoded (%d chars)" % len(t))
+                        except UnicodeDecodeError:
+                            ok = False
+                    elif fmt == "svg":
+                        try:
+                            txt = content.decode("utf-8", errors="strict")
+                        except UnicodeDecodeError:
+                            txt = ""
+                        ok = ("<svg" in txt[:200]) and ("<image" in txt or "data:image" in txt)
+                        if ok:
+                            result["details"].append("PASS: SVG contains raster-backed image data")
+                    if ok:
+                        result["details"].append("PASS: Download valid (%d bytes)" % len(content))
+                        result["status"] = "PASS"
+                    else:
+                        result["details"].append("FAIL: Invalid output")
+                else:
+                    result["details"].append("FAIL: No download received")
+            else:
+                result["details"].append("FAIL: Processing timeout")
+        else:
+            result["details"].append("FAIL: Button not enabled")
+        self.click_reset()
+        return result
 # =============================================================================
 # AUTHENTICATION REGRESSION TESTS
 # =============================================================================
@@ -3439,72 +3503,6 @@ def main() -> int:
     print("\nRESULT: PASS")
     return 0
 
-
-
-    def test_pdf_to_png(self) -> dict:
-        return self._run_conversion("pdf-to-png", "/pdf-to-png", "Convert to PNG", "png")
-
-    def test_pdf_to_webp(self) -> dict:
-        return self._run_conversion("pdf-to-webp", "/pdf-to-webp", "Convert to WebP", "webp")
-
-    def test_pdf_to_text(self) -> dict:
-        return self._run_conversion("pdf-to-text", "/pdf-to-text", "Extract Text", "text")
-
-    def test_pdf_to_svg(self) -> dict:
-        return self._run_conversion("pdf-to-svg", "/pdf-to-svg", "Convert to SVG", "svg")
-
-    def _run_conversion(self, tool, route, button, fmt):
-        result = {"tool": tool, "route": route, "status": "FAIL", "details": []}
-        self.page.goto(self.base_url + route, wait_until="networkidle")
-        file_input = self.page.locator('input[type="file"]')
-        file_input.set_input_files(self.fixtures["pdf_single"])
-        self.page.wait_for_timeout(500)
-        btn = self.page.get_by_role("button", name=button)
-        if btn.is_enabled():
-            btn.click()
-            if self.wait_for_processing():
-                content = self.get_download()
-                if content:
-                    ok = False
-                    if fmt == "png":
-                        import struct
-                        if content.startswith(b"\x89PNG\r\n\x1a\n") and len(content) > 33:
-                            w, h = struct.unpack(">II", content[16:24])
-                            ok = w > 0 and h > 0
-                            result["details"].append("PASS: PNG dimensions %dx%d" % (w, h))
-                    elif fmt == "webp":
-                        ok = content.startswith(b"RIFF") and b"WEBP" in content[:16]
-                        if ok:
-                            result["details"].append("PASS: WebP RIFF/WEBP header valid")
-                    elif fmt == "text":
-                        try:
-                            t = content.decode("utf-8", errors="strict")
-                            ok = len(t.strip()) > 0
-                            if ok:
-                                result["details"].append("PASS: UTF-8 text decoded (%d chars)" % len(t))
-                        except UnicodeDecodeError:
-                            ok = False
-                    elif fmt == "svg":
-                        try:
-                            txt = content.decode("utf-8", errors="strict")
-                        except UnicodeDecodeError:
-                            txt = ""
-                        ok = ("<svg" in txt[:200]) and ("<image" in txt or "data:image" in txt)
-                        if ok:
-                            result["details"].append("PASS: SVG contains raster-backed image data")
-                    if ok:
-                        result["details"].append("PASS: Download valid (%d bytes)" % len(content))
-                        result["status"] = "PASS"
-                    else:
-                        result["details"].append("FAIL: Invalid output")
-                else:
-                    result["details"].append("FAIL: No download received")
-            else:
-                result["details"].append("FAIL: Processing timeout")
-        else:
-            result["details"].append("FAIL: Button not enabled")
-        self.click_reset()
-        return result
 
 
 if __name__ == "__main__":
