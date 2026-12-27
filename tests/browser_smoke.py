@@ -713,7 +713,11 @@ class ToolTester:
         return False
 
     def drag_on_page_preview(self) -> bool:
-        """Drag a rectangle on the largest visible page-preview element."""
+        """Drag a rectangle on the largest visible page-preview element.
+
+        Returns True when at least one redaction region overlay is visible
+        after the drag, indicating a successful single-region creation.
+        """
         candidates = [
             "img[alt*='PDF page' i]",
             "img[alt*='page' i]",
@@ -734,7 +738,11 @@ class ToolTester:
                     self.page.mouse.move(x0 + 120, y0 + 40, steps=12)
                     self.page.mouse.up()
                     self.page.wait_for_timeout(600)
-                    return True
+                    regions = self.page.locator(
+                        "[aria-label^='Redaction region' i]"
+                    ).count()
+                    if regions > 0:
+                        return True
             except Exception:
                 continue
         return False
@@ -1967,6 +1975,8 @@ class ToolTester:
         """Draw a redaction region, confirm irreversibility, apply, download."""
         result = {"tool": "redact-pdf", "route": "/redact-pdf", "status": "FAIL", "details": []}
         self.goto_route("/redact-pdf")
+        # Small settle to allow React hydration before upload (WebKit race)
+        self.page.wait_for_timeout(300)
         self.page.locator("input[type='file']").first.set_input_files(self.fixtures["pdf_single"])
         try:
             self.page.wait_for_selector("img[alt*='PDF page' i]", timeout=20000)
@@ -1977,11 +1987,47 @@ class ToolTester:
             result["details"].append("FAIL: could not drag a region on the page preview")
             self.click_reset()
             return result
-        regions = self.page.locator("[aria-label*='Redaction region' i]").count()
+        regions = self.page.locator("[aria-label^='Redaction region' i]").count()
         result["details"].append(f"{'PASS' if regions else 'FAIL'}: redaction regions drawn: {regions}")
         if not regions:
             self.click_reset()
             return result
+
+        # Reverse-direction drag must add exactly one more region
+        try:
+            img = self.page.locator("img[alt*='PDF page' i]").first
+            img.scroll_into_view_if_needed(timeout=3000)
+            self.page.wait_for_timeout(300)
+            box = img.bounding_box()
+            if box and box["width"] > 80 and box["height"] > 80:
+                x1, y1 = box["x"] + box["width"] * 0.75, box["y"] + box["height"] * 0.7
+                x0, y0 = box["x"] + box["width"] * 0.2, box["y"] + box["height"] * 0.25
+                self.page.mouse.move(x1, y1)
+                self.page.mouse.down()
+                self.page.mouse.move(x0, y0, steps=12)
+                self.page.mouse.up()
+                self.page.wait_for_timeout(500)
+                after = self.page.locator("[aria-label^='Redaction region' i]").count()
+                result["details"].append(
+                    f"{'PASS' if after == regions + 1 else 'FAIL'}: reverse drag region count {after} (expected {regions + 1})"
+                )
+                regions = after
+
+            # Degenerate drag (near-zero area) must not create a region
+            before = self.page.locator("[aria-label^='Redaction region' i]").count()
+            cx, cy = box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5
+            self.page.mouse.move(cx, cy)
+            self.page.mouse.down()
+            self.page.mouse.move(cx + 1, cy, steps=2)
+            self.page.mouse.up()
+            self.page.wait_for_timeout(400)
+            after_deg = self.page.locator("[aria-label^='Redaction region' i]").count()
+            result["details"].append(
+                f"{'PASS' if after_deg == before else 'FAIL'}: degenerate drag rejected ({before} -> {after_deg})"
+            )
+        except Exception as exc:
+            result["details"].append(f"FAIL: extended drag assertions error: {exc}")
+
         checkbox = self.page.locator("input[type='checkbox']").last
         try:
             checkbox.check()

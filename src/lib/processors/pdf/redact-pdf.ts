@@ -79,18 +79,24 @@ export function normalizeRedactionRect(region: {
   widthNorm: number;
   heightNorm: number;
 } {
-  const w = Number.isFinite(region.widthNorm)
-    ? Math.max(0.005, Math.min(1, region.widthNorm))
-    : 0.1;
-  const h = Number.isFinite(region.heightNorm)
-    ? Math.max(0.005, Math.min(1, region.heightNorm))
-    : 0.05;
-  const x = Number.isFinite(region.xNorm)
-    ? Math.max(0, Math.min(1 - w, region.xNorm))
-    : 0;
-  const y = Number.isFinite(region.yNorm)
-    ? Math.max(0, Math.min(1 - h, region.yNorm))
-    : 0;
+  let x = region.xNorm;
+  let y = region.yNorm;
+  let w = region.widthNorm;
+  let h = region.heightNorm;
+
+  if (w < 0) {
+    x += w;
+    w = Math.abs(w);
+  }
+  if (h < 0) {
+    y += h;
+    h = Math.abs(h);
+  }
+
+  w = Number.isFinite(w) ? Math.max(0.005, Math.min(1, w)) : 0.1;
+  h = Number.isFinite(h) ? Math.max(0.005, Math.min(1, h)) : 0.05;
+  x = Number.isFinite(x) ? Math.max(0, Math.min(1 - w, x)) : 0;
+  y = Number.isFinite(y) ? Math.max(0, Math.min(1 - h, y)) : 0;
   return { xNorm: x, yNorm: y, widthNorm: w, heightNorm: h };
 }
 

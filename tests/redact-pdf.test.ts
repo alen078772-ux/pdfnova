@@ -265,5 +265,29 @@ describe("Secure Redact PDF processor", () => {
       })
     ).rejects.toThrow(ProcessingError);
   });
+
+  it("handles reverse drag coordinates and boundary clamping robustly", () => {
+    // Reverse drag: xNorm goes from 0.5 down to 0.2, widthNorm represented as negative or offset
+    const norm = normalizeRedactionRect({
+      xNorm: 0.5,
+      yNorm: 0.6,
+      widthNorm: -0.3,
+      heightNorm: -0.2,
+    });
+    expect(norm.xNorm).toBeCloseTo(0.2, 5);
+    expect(norm.yNorm).toBeCloseTo(0.4, 5);
+    expect(norm.widthNorm).toBeCloseTo(0.3, 5);
+    expect(norm.heightNorm).toBeCloseTo(0.2, 5);
+
+    // Overflow clamping
+    const overflow = normalizeRedactionRect({
+      xNorm: 0.8,
+      yNorm: 0.9,
+      widthNorm: 0.5,
+      heightNorm: 0.4,
+    });
+    expect(overflow.xNorm + overflow.widthNorm).toBeLessThanOrEqual(1.0);
+    expect(overflow.yNorm + overflow.heightNorm).toBeLessThanOrEqual(1.0);
+  });
 });
 

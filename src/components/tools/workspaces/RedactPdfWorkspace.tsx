@@ -287,123 +287,49 @@ export function RedactPdfWorkspace({
 
   const handleStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!pdfFile || !pagePreviewUrl || !stageRef.current) return;
-    // WebKit requires pointerId for setPointerCapture; if 0 or missing, skip capture
-    // but the drag will still work via document-level event listeners (mouse events)
-    if (e.pointerId) {
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // WebKit may throw if pointerId is 0 or capture fails - ignore
-      }
+
+    // Set capture to receive events even if pointer leaves stage
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Capture may fail
     }
+
     const rect = stageRef.current.getBoundingClientRect();
     const pt = pointerOffsetToNormalized(e.clientX, e.clientY, rect);
     drawOriginRef.current = pt;
     isDrawingRef.current = true;
     setSelectedId(null);
-    // Schedule draft box initialization after a microtask to allow state sync,
-    // especially important on WebKit where synchronous state updates during
-    // pointer events can race with render cycles and drag gesture recognition.
-    void Promise.resolve().then(() => setDraftBox({
+    setDraftBox({
       xNorm: pt.xNorm,
       yNorm: pt.yNorm,
-      widthNorm: 0.005,
-      heightNorm: 0.005,
-    }));
-  };
-
-  // Fallback mouse down handler for WebKit pointer event compatibility
-  const handleStageMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!pdfFile || !pagePreviewUrl || !stageRef.current) return;
-    const rect = stageRef.current.getBoundingClientRect();
-    const pt = pointerOffsetToNormalized(e.clientX, e.clientY, rect);
-    drawOriginRef.current = pt;
-    isDrawingRef.current = true;
-    setSelectedId(null);
-    // Schedule draft box initialization after a microtask to allow state sync,
-    // especially important on WebKit where synchronous state updates during
-    // mouse events can race with render cycles and drag gesture recognition.
-    void Promise.resolve().then(() => setDraftBox({
-      xNorm: pt.xNorm,
-      yNorm: pt.yNorm,
-      widthNorm: 0.005,
-      heightNorm: 0.005,
-    }));
-  };
-
-  // Fallback mouse move handler for WebKit pointer event compatibility
-  const handleStageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!isDrawingRef.current || !drawOriginRef.current || !stageRef.current) return;
-    const rect = stageRef.current.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-
-    const pt = pointerOffsetToNormalized(e.clientX, e.clientY, rect);
-    const ox = drawOriginRef.current.xNorm;
-    const oy = drawOriginRef.current.yNorm;
-    // Schedule draft box update after a microtask to allow state sync,
-    // especially important on WebKit where synchronous state updates during
-    // mouse drag can race with render cycles and cause timing issues.
-    void Promise.resolve().then(() => setDraftBox({
-      xNorm: Math.min(ox, pt.xNorm),
-      yNorm: Math.min(oy, pt.yNorm),
-      widthNorm: Math.abs(pt.xNorm - ox),
-      heightNorm: Math.abs(pt.yNorm - oy),
-    }));
-  };
-
-  // Fallback mouse up handler for WebKit pointer event compatibility
-  const handleStageMouseUp = () => {
-    if (!drawOriginRef.current) return;
-    drawOriginRef.current = null;
-    isDrawingRef.current = false;
-    // Schedule region finalization after a microtask to allow state sync,
-    // especially important on WebKit where synchronous state updates during
-    // mouse up can race with render cycles and cause drag gesture timing issues.
-    void Promise.resolve().then(() => {
-      if (
-        draftBox &&
-        draftBox.widthNorm >= 0.015 &&
-        draftBox.heightNorm >= 0.01
-      ) {
-        idCounterRef.current += 1;
-        const newRegion: RedactionRegion = {
-          id: `red-${idCounterRef.current}`,
-          pageIndex: currentPageIndex,
-          ...normalizeRedactionRect(draftBox),
-          fill: fillStyle,
-          label: sanitizeRedactionLabel(labelText),
-        };
-        pushHistory(regions);
-        setRegions((prev) => [...prev, newRegion]);
-        setSelectedId(newRegion.id);
-        setResult(null);
-      }
-      setDraftBox(null);
+      widthNorm: 0,
+      heightNorm: 0,
     });
   };
 
   const handleStagePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!stageRef.current) return;
-    const rect = stageRef.current.getBoundingClientRect();
 
-    if (drawOriginRef.current) {
+    if (drawOriginRef.current && isDrawingRef.current) {
+      const rect = stageRef.current.getBoundingClientRect();
       const pt = pointerOffsetToNormalized(e.clientX, e.clientY, rect);
       const ox = drawOriginRef.current.xNorm;
       const oy = drawOriginRef.current.yNorm;
-      // Schedule draft box update after a microtask to allow state sync,
-      // especially important on WebKit where synchronous state updates during
-      // pointer drag can race with render cycles and cause timing issues.
-      void Promise.resolve().then(() => setDraftBox({
+      setDraftBox({
         xNorm: Math.min(ox, pt.xNorm),
         yNorm: Math.min(oy, pt.yNorm),
         widthNorm: Math.abs(pt.xNorm - ox),
         heightNorm: Math.abs(pt.yNorm - oy),
-      }));
+      });
       return;
     }
 
     const drag = dragRef.current;
-    if (!drag || rect.width <= 0 || rect.height <= 0) return;
+    if (!drag) return;
+    const rect = stageRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
     const dxNorm = (e.clientX - drag.startX) / rect.width;
     const dyNorm = (e.clientY - drag.startY) / rect.height;
 
@@ -426,36 +352,67 @@ export function RedactPdfWorkspace({
           ...normalizeRedactionRect({
             xNorm: drag.orig.xNorm,
             yNorm: drag.orig.yNorm,
-            widthNorm: Math.max(0.02, drag.orig.widthNorm + dxNorm),
-            heightNorm: Math.max(0.015, drag.orig.heightNorm + dyNorm),
+            widthNorm: Math.max(0.015, drag.orig.widthNorm + dxNorm),
+            heightNorm: Math.max(0.01, drag.orig.heightNorm + dyNorm),
           }),
         };
       })
     );
   };
 
-  const handleStagePointerUp = () => {
-    if (drawOriginRef.current) {
-      drawOriginRef.current = null;
-      if (
-        draftBox &&
-        draftBox.widthNorm >= 0.015 &&
-        draftBox.heightNorm >= 0.01
-      ) {
-        idCounterRef.current += 1;
-        const newRegion: RedactionRegion = {
-          id: `red-${idCounterRef.current}`,
-          pageIndex: currentPageIndex,
-          ...normalizeRedactionRect(draftBox),
-          fill: fillStyle,
-          label: sanitizeRedactionLabel(labelText),
-        };
-        pushHistory(regions);
-        setRegions((prev) => [...prev, newRegion]);
-        setSelectedId(newRegion.id);
-        setResult(null);
-      }
-      setDraftBox(null);
+  // Compute the draft rect from the draw origin and a live point, so the
+  // committed region never depends on React state that may lag the final
+  // pointermove/pointerup event (WebKit interleaves pointer + mouse events).
+  const buildDraftRect = (pt: { xNorm: number; yNorm: number }) => {
+    const origin = drawOriginRef.current;
+    if (!origin) return null;
+    return {
+      xNorm: Math.min(origin.xNorm, pt.xNorm),
+      yNorm: Math.min(origin.yNorm, pt.yNorm),
+      widthNorm: Math.abs(pt.xNorm - origin.xNorm),
+      heightNorm: Math.abs(pt.yNorm - origin.yNorm),
+    };
+  };
+
+  const endDraw = (finalRect: { xNorm: number; yNorm: number; widthNorm: number; heightNorm: number } | null) => {
+    drawOriginRef.current = null;
+    isDrawingRef.current = false;
+
+    if (
+      finalRect &&
+      finalRect.widthNorm >= 0.01 &&
+      finalRect.heightNorm >= 0.005
+    ) {
+      idCounterRef.current += 1;
+      const newRegion: RedactionRegion = {
+        id: `red-${idCounterRef.current}`,
+        pageIndex: currentPageIndex,
+        ...normalizeRedactionRect(finalRect),
+        fill: fillStyle,
+        label: sanitizeRedactionLabel(labelText),
+      };
+      pushHistory(regions);
+      setRegions((prev) => [...prev, newRegion]);
+      setSelectedId(newRegion.id);
+      setResult(null);
+    }
+    setDraftBox(null);
+  };
+
+  const handleStagePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    // Release capture
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+
+    if (drawOriginRef.current && isDrawingRef.current) {
+      const rect = stageRef.current?.getBoundingClientRect();
+      const finalRect = rect
+        ? buildDraftRect(pointerOffsetToNormalized(e.clientX, e.clientY, rect))
+        : null;
+      endDraw(finalRect);
       return;
     }
 
@@ -467,13 +424,42 @@ export function RedactPdfWorkspace({
     }
   };
 
+  // Pointer cancel / lost capture: abandon the in-progress draft instead of
+  // committing a stray region. No arbitrary timers involved.
+  const handleStagePointerCancel = () => {
+    if (drawOriginRef.current && isDrawingRef.current) {
+      drawOriginRef.current = null;
+      isDrawingRef.current = false;
+      setDraftBox(null);
+    }
+    if (dragRef.current) {
+      dragRef.current = null;
+    }
+  };
+
+  const handleStageLostPointerCapture = () => {
+    // If capture is lost mid-draw (element removed, browser takeover, etc.),
+    // discard the draft rather than commit it from stale state.
+    if (drawOriginRef.current && isDrawingRef.current) {
+      drawOriginRef.current = null;
+      isDrawingRef.current = false;
+      setDraftBox(null);
+    }
+  };
+
   const startRegionInteraction = (
     e: ReactPointerEvent<HTMLDivElement>,
     region: RedactionRegion,
     kind: "move" | "resize"
   ) => {
     e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (e.pointerId !== undefined) {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
     setSelectedId(region.id);
     dragRef.current = {
       kind,
@@ -810,9 +796,8 @@ export function RedactPdfWorkspace({
                 onPointerDown={handleStagePointerDown}
                 onPointerMove={handleStagePointerMove}
                 onPointerUp={handleStagePointerUp}
-                onMouseDown={handleStageMouseDown}
-                onMouseMove={handleStageMouseMove}
-                onMouseUp={handleStageMouseUp}
+                onPointerCancel={handleStagePointerCancel}
+                onLostPointerCapture={handleStageLostPointerCapture}
                 className="relative inline-block max-w-full cursor-crosshair select-none touch-none shadow-md"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
