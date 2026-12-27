@@ -171,8 +171,8 @@ Browser smoke exit codes per G.64:
 | Dependency audit results | 0 vulnerabilities (all), 0 vulnerabilities (production only) |
 | Files created | docs/audits/PHASE_G_64_CROSS_BROWSER_CI_REPORT.md, tests/browser-accounting.test.ts |
 | Files modified | .github/workflows/kagojkit-cross-browser.yml, tests/browser_smoke.py (failure screenshot capture) |
-| Commit SHA | 0ef39908b5e39eb72c9d367dfca7449b65d5cbc8 |
-| Remote sync status | LOCAL HEAD == REMOTE origin/rebrand/kagojkit (0ef3990); push successful, not force-pushed |
+| Commit SHA | 03d9415cbb8d6cf3677526608ecb16675c8ef570 |
+| Remote sync status | LOCAL HEAD == REMOTE origin/rebrand/kagojkit (03d9415); push successful, not force-pushed |
 | Master/production touched | NO — master/origin/master untouched; no production deployment or promotion |
 | Remaining limitations | Firefox Windows ENVIRONMENT_BLOCKED (SWGL); WebKit redact-pdf canvas drag defect; no authenticated CI access to confirm run status; Vercel Preview secrets not configured locally |
 | Recommended G.65 target | Confirm Linux CI run status for all three browsers; execute Vercel Preview verification once secrets configured; investigate WebKit redact-pdf canvas drag defect |
