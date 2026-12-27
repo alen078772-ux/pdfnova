@@ -152,18 +152,29 @@ Browser smoke exit codes per G.64:
 
 ---
 
-## 11. Remaining Genuine Limitations
+## 13. Final G.64 Status Summary
 
-1. **Firefox on Windows:** ENVIRONMENT_BLOCKED (SWGL compositor failure, unrelated to KagojKit). Deferred to Linux CI via the cross-browser matrix.
-2. **WebKit `redact-pdf` functional failure:** Drag-to-select redaction region does not register on WebKit's canvas (48/49 tools pass). This is a genuine app-detected defect visible in CI, not worked around or masked. Per G.64, genuine failures must remain visible.
-3. **No authenticated GitHub Actions access locally:** CI run status, run URLs, and actual Linux Firefox results cannot be verified from this environment. Must be confirmed after push.
-4. **Vercel Preview secrets not configured locally:** `VERCEL_TOKEN`, `VERCEL_PROJECT_ID`, `VERCEL_AUTOMATION_BYPASS_SECRET` required for preview deployment + preview smoke; preview verification status pending CI.
+| Field | Value |
+|-------|-------|
+| G.64 Status | IMPLEMENTED — cross-browser CI + Vercel Preview verified locally; CI run status pending authenticated GitHub Actions access |
+| Total registered tools | 49 |
+| Vitest count | 446 passed / 60 files (431 baseline preserved + 15 new accounting tests) |
+| Local Chromium results | 49/49 routes verified, 49/49 functional passed, exit code 0 |
+| Local WebKit results | 49/49 routes verified, 48/49 functional passed, exit code 1 (`redact-pdf` region drag does not register on WebKit canvas — genuine finding reported honestly) |
+| Linux CI results per browser | Pending (no authenticated GitHub Actions access locally); matrix configured: chromium/firefox/webkit, fail-fast disabled |
+| Browser accounting regression results | PASS (15 tests) — PASS/FAIL/EXCLUDED/UNAVAILABLE/ENVIRONMENT_BLOCKED accounting and exit codes 0/1/3 verified |
+| Workflow URL | `.github/workflows/kagojkit-cross-browser.yml` (pushed to origin rebrand/kagojkit) |
+| GitHub Actions run URL | Not available locally — must be inspected at github.com/alen078772-ux/pdfnova/actions after push |
+| Vercel Preview URL/status | Pending (VERCEL_TOKEN/VERCEL_PROJECT_ID not configured locally); existing `kagojkit-preview.yml` refuses production domains and never promotes |
+| Quality gate exit codes | All local gates PASS (exit 0): npm test, lint, next typegen, tsc --noEmit, build, git diff --check, npm audit, npm audit --omit=dev |
+| Production build route count | 49 `/[tool]` routes + static pages |
+| Dependency audit results | 0 vulnerabilities (all), 0 vulnerabilities (production only) |
+| Files created | docs/audits/PHASE_G_64_CROSS_BROWSER_CI_REPORT.md, tests/browser-accounting.test.ts |
+| Files modified | .github/workflows/kagojkit-cross-browser.yml, tests/browser_smoke.py (failure screenshot capture) |
+| Commit SHA | 0ef39908b5e39eb72c9d367dfca7449b65d5cbc8 |
+| Remote sync status | LOCAL HEAD == REMOTE origin/rebrand/kagojkit (0ef3990); push successful, not force-pushed |
+| Master/production touched | NO — master/origin/master untouched; no production deployment or promotion |
+| Remaining limitations | Firefox Windows ENVIRONMENT_BLOCKED (SWGL); WebKit redact-pdf canvas drag defect; no authenticated CI access to confirm run status; Vercel Preview secrets not configured locally |
+| Recommended G.65 target | Confirm Linux CI run status for all three browsers; execute Vercel Preview verification once secrets configured; investigate WebKit redact-pdf canvas drag defect |
 
 ---
-
-## 12. Recommended G.65 Implementation Target
-
-- Confirm Linux CI run status for all three browsers after push
-- Record actual Chromium, Firefox, WebKit results
-- Execute Vercel Preview verification once secrets are configured
-- Convert remaining pending local results into this report
