@@ -2,7 +2,14 @@ name: KagojKit Cross-Browser CI
 
 # Cross-browser functional testing matrix for KagojKit
 # Runs on push to rebrand/kagojkit or manual dispatch
-# Tests Chromium, Firefox, and WebKit against Preview deployment
+# Builds the Next.js production app locally, serves it, and runs the
+# full 49-tool browser smoke suite (Chromium, Firefox, WebKit) against
+# localhost -- never against production.
+#
+# Independent browser jobs (fail-fast disabled). Exit codes:
+#   0 = all required checks passed
+#   1 = functional or required verification failure
+#   3 = environment-blocked execution
 
 on:
   push:
@@ -24,8 +31,11 @@ permissions:
 
 env:
   NODE_VERSION: '26'
+  PYTHON_VERSION: '3.12'
   PLAYWRIGHT_PYTHON_VERSION: '1.66.1'
-  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+  # Local test server port; the smoke suite defaults to localhost:3108.
+  KAGOJKIT_TEST_URL: 'http://localhost:3108'
+  KAGOJKIT_SERVER_PORT: '3108'
 
 jobs:
   quality-gates:
@@ -42,7 +52,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
 
-      - name: Install dependencies
+      - name: Install dependencies (deterministic)
         run: npm ci
 
       - name: Run unit/integration tests
@@ -70,7 +80,7 @@ jobs:
         run: npm audit --omit=dev
 
       - name: Python syntax validation
-        run: python3 -m py_compile tests/browser_smoke.py tests/vercel_auth.py tests/test_vercel_auth.py scripts/health_check.py
+        run: python3 -m py_compile tests/browser_smoke.py tests/vercel_auth.py tests/test_vercel_auth.py
 
       - name: Authentication security regression tests
         run: python3 tests/test_vercel_auth.py
@@ -88,29 +98,110 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies (deterministic)
+        run: npm ci
+
+      - name: Production build (local, not production deployment)
+        run: npm run build
+
       - name: Setup Python
         uses: actions/setup-python@e94b7872074ca54b402227581e1416d33370e808 # v5.5.0
         with:
-          python-version: '3.12'
+          python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install Playwright with OS dependencies
         run: |
           python3 -m pip install --disable-pip-version-check "playwright==${PLAYWRIGHT_PYTHON_VERSION}"
           python3 -m playwright install --with-deps ${{ matrix.browser }}
 
-      - name: Run browser smoke tests against production
+      - name: Start local Next.js production server
+        run: |
+          npm run start > server.log 2>&1 &
+          echo $! > .next-server.pid
+
+      - name: Wait for server readiness (bounded timeout)
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf "${KAGOJKIT_TEST_URL}/" >/dev/null 2>&1; then
+              echo "Server ready on ${KAGOJKIT_TEST_URL}"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Server did not become ready within 120s"
+          cat server.log || true
+          exit 1
+
+      - name: Run full 49-tool browser smoke suite
+        id: smoke
         env:
-          KAGOJKIT_TEST_URL: https://kagojkit.in
           KAGOJKIT_BROWSER: ${{ matrix.browser }}
           KAGOJKIT_SMOKE_SUMMARY_JSON: browser-smoke-${{ matrix.browser }}.json
         run: |
-          python3 -u tests/browser_smoke.py || true
+          set +e
+          python3 -u tests/browser_smoke.py
+          EXIT_CODE=$?
+          echo "smoke_exit_code=${EXIT_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Smoke suite exit code: ${EXIT_CODE}"
+          # Preserve logs/screenshots for evidence upload even on failure.
+          ls -la failure-screenshot-*.png 2>/dev/null || true
+          exit ${EXIT_CODE}
 
-      - name: Upload per-browser summary
+      - name: Capture browser diagnostics on failure
+        if: always()
+        run: |
+          echo "=== server.log (tail) ==="
+          tail -n 80 server.log 2>/dev/null || true
+          echo "=== process list ==="
+          ps aux | grep -i "next\|node" | grep -v grep || true
+          echo "=== screenshots ==="
+          ls -la failure-screenshot-*.png 2>/dev/null || true
+
+      - name: Upload browser smoke log
         if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
-          name: kagojkit-browser-smoke-${{ matrix.browser }}
+          name: kagojkit-browser-smoke-log-${{ matrix.browser }}
+          path: server.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload machine-readable test summary
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: kagojkit-browser-smoke-summary-${{ matrix.browser }}
           path: browser-smoke-${{ matrix.browser }}.json
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Upload failure screenshots
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: kagojkit-failure-screenshots-${{ matrix.browser }}
+          path: failure-screenshot-*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Stop local Next.js server
+        if: always()
+        run: |
+          if [ -f .next-server.pid ]; then
+            kill "$(cat .next-server.pid)" 2>/dev/null || true
+            wait "$(cat .next-server.pid)" 2>/dev/null || true
+            rm -f .next-server.pid
+          fi
+          pkill -f "next start" 2>/dev/null || true
+
+      - name: Fail job on smoke failure or environment block
+        if: steps.smoke.outputs.smoke_exit_code != '' && steps.smoke.outputs.smoke_exit_code != '0'
+        run: |
+          echo "::error::Browser smoke suite exited with code ${{ steps.smoke.outputs.smoke_exit_code }}"
+          exit ${{ steps.smoke.outputs.smoke_exit_code }}

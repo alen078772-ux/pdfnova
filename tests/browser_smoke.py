@@ -590,6 +590,20 @@ class ToolTester:
         except Exception:
             return "(status unavailable)"
 
+    def capture_failure_screenshot(self, tool: str) -> str | None:
+        """Capture a full-page failure screenshot for CI evidence.
+
+        Returns the saved path, or None if screenshotting is not possible.
+        File names are sanitized so they are safe as artifact names.
+        """
+        try:
+            safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in tool)
+            path = f"failure-screenshot-{safe}.png"
+            self.page.screenshot(path=path, full_page=True)
+            return path
+        except Exception:
+            return None
+
     def get_download(self, timeout: int = 10000) -> bytes | None:
         """Trigger download (button or anchor) and return content.
 
@@ -772,6 +786,9 @@ class ToolTester:
                     "FAIL: no enabled action button matched "
                     f"/{action_pattern}/; enabled buttons: {self.enabled_button_names()}"
                 )
+                screenshot = self.capture_failure_screenshot(tool)
+                if screenshot:
+                    result["details"].append(f"Screenshot: {screenshot}")
                 self.click_reset()
                 return result
 
@@ -779,6 +796,9 @@ class ToolTester:
             content = self.get_download(timeout=15000)
         if not content:
             result["details"].append(f"FAIL: no downloaded output (status: {self.debug_status()})")
+            screenshot = self.capture_failure_screenshot(tool)
+            if screenshot:
+                result["details"].append(f"Screenshot: {screenshot}")
             self.click_reset()
             return result
 
@@ -823,6 +843,9 @@ class ToolTester:
                 result["status"] = "PASS"
         else:
             result["details"].append("FAIL: repeat processing produced no download")
+        screenshot = self.capture_failure_screenshot(tool)
+        if screenshot:
+            result["details"].append(f"Screenshot: {screenshot}")
         self.click_reset()
         return result
 
@@ -838,6 +861,9 @@ class ToolTester:
             result["details"].append("PASS: Merge button disabled with no files")
         else:
             result["details"].append("FAIL: Merge button should be disabled with no files")
+            screenshot = self.capture_failure_screenshot("merge-pdf")
+            if screenshot:
+                result["details"].append(f"Screenshot: {screenshot}")
             return result
 
         # Test 2: Invalid file type rejection
@@ -863,6 +889,9 @@ class ToolTester:
             result["details"].append("PASS: Merge button enabled with 2 PDFs")
         else:
             result["details"].append("FAIL: Merge button should be enabled with 2 PDFs")
+            screenshot = self.capture_failure_screenshot("merge-pdf")
+            if screenshot:
+                result["details"].append(f"Screenshot: {screenshot}")
             return result
 
         merge_btn.click()
@@ -887,6 +916,9 @@ class ToolTester:
             result["details"].append("PASS: Reset clears files and disables button")
         else:
             result["details"].append("FAIL: Reset should disable button")
+            screenshot = self.capture_failure_screenshot("merge-pdf")
+            if screenshot:
+                result["details"].append(f"Screenshot: {screenshot}")
 
         return result
 
