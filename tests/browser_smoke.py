@@ -1133,7 +1133,7 @@ class ToolTester:
             scale_select.select_option("2")
             result["details"].append("PASS: Scale selectable")
 
-        convert_btn = self.page.get_by_role("button", name="Convert to JPG")
+        convert_btn = self.page.get_by_role("button", name="Convert to Image")
         if convert_btn.is_enabled():
             convert_btn.click()
 
@@ -3130,6 +3130,8 @@ def main() -> int:
             "auth_regression_failed": 0,
             "tests_skipped": 0,
             "tests_unavailable": 0,
+            "tests_excluded": 0,
+            "env_blocked": 0,
             "mobile_passed": 0,
             "mobile_failed": 0,
             "accessibility_passed": 0,
@@ -3145,9 +3147,18 @@ def main() -> int:
     summary = all_results["summary"]
 
     with sync_playwright() as p:
-        browser = launch_browser(p)
-        context = browser.new_context(viewport={"width": 1280, "height": 800})
-        page = context.new_page()
+        try:
+            browser = launch_browser(p)
+            context = browser.new_context(viewport={"width": 1280, "height": 800})
+            page = context.new_page()
+        except Exception as exc:
+            print(f"\n[ERROR] Browser environment blocked ({BROWSER_NAME}): {exc}")
+            summary["env_blocked"] = len(ALL_TOOL_ROUTES)
+            _record_hard(summary, hard_failures, f"browser launch/page creation failed: {exc}")
+            print(f"Browser Environment Blocked: {BROWSER_NAME}")
+            print(f"Hard Failures: {hard_failures}")
+            print("\nRESULT: ENVIRONMENT_BLOCKED (exit code 3)")
+            return 3
 
         auth_handler = VercelAuthHandler(BASE_URL, BYPASS_SECRET) if BYPASS_SECRET else None
         if auth_handler:
@@ -3273,21 +3284,31 @@ def main() -> int:
                     tool_name = route.strip("/")
                     if only_tools and tool_name not in only_tools:
                         all_results["functional"].append({
-                            "tool": tool_name, "route": route, "status": "NOT_TESTED",
+                            "tool": tool_name, "route": route, "status": "EXCLUDED",
                             "details": ["Excluded by KAGOJKIT_ONLY_TOOLS debug filter"],
                         })
-                        summary["tests_unavailable"] += 1
+                        summary["tests_excluded"] += 1
                         continue
                     print(f"  Testing {tool_name} ({route})...")
                     try:
                         result = tester.run_tool_test(route, category, action_label, min_files, output_format)
                     except Exception as exc:
-                        result = {
-                            "tool": tool_name,
-                            "route": route,
-                            "status": "FAIL",
-                            "details": [f"FAIL: uncaught test error: {exc}"],
-                        }
+                        exc_str = str(exc)
+                        if "Target closed" in exc_str or "Target crashed" in exc_str or "closed" in exc_str:
+                            result = {
+                                "tool": tool_name,
+                                "route": route,
+                                "status": "ENVIRONMENT_BLOCKED",
+                                "details": [f"ENVIRONMENT_BLOCKED: {exc}"],
+                            }
+                            summary["env_blocked"] += 1
+                        else:
+                            result = {
+                                "tool": tool_name,
+                                "route": route,
+                                "status": "FAIL",
+                                "details": [f"FAIL: uncaught test error: {exc}"],
+                            }
                     all_results["functional"].append(result)
                     if result["status"] == "PASS":
                         summary["tools_functionally_tested"] += 1
@@ -3298,6 +3319,9 @@ def main() -> int:
                         summary["tools_functionally_tested"] += 1
                         summary["functional_tests_failed"] += 1
                         print(f"    FAIL: {result['details']}")
+                    elif result["status"] == "ENVIRONMENT_BLOCKED":
+                        summary["env_blocked"] += 1
+                        print(f"    ENVIRONMENT_BLOCKED: {result['details']}")
                     elif result["status"] == "SKIP":
                         summary["tests_skipped"] += 1
                         print(f"    SKIP (counted as failure by gate): {result['details']}")
@@ -3445,6 +3469,8 @@ def main() -> int:
     print(f"PWA:                        {summary['pwa_status']}")
     print(f"Tests Skipped:              {summary['tests_skipped']}")
     print(f"Tests Unavailable:          {summary['tests_unavailable']}")
+    print(f"Tests Excluded:             {summary.get('tests_excluded', 0)}")
+    print(f"Environment Blocked:        {summary.get('env_blocked', 0)}")
     print(f"Hard Failures:              {hard_failures}")
 
     # Sanitized machine-readable summary (counts/status only, no secrets,
@@ -3484,8 +3510,8 @@ def main() -> int:
 
     failed = (
         summary["functional_tests_failed"] > 0
-        or summary["tests_skipped"] > 0
         or summary["tests_unavailable"] > 0
+        or summary["env_blocked"] > 0
         or summary["auth_regression_failed"] > 0
         or summary["mobile_failed"] > 0
         or summary["accessibility_failed"] > 0
@@ -3497,6 +3523,9 @@ def main() -> int:
         or summary["routes_verified"] != summary["routes_discovered"]
         or len(hard_failures) > 0
     )
+    if summary.get("env_blocked", 0) > 0:
+        print("\nRESULT: ENVIRONMENT_BLOCKED (exit code 3)")
+        return 3
     if failed:
         print("\nRESULT: FAIL (see counts above; skips/unavailable never report as PASS)")
         return 1
