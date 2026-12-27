@@ -48,7 +48,7 @@ const homeFaqs = [
   {
     question: "Is KagojKit free to use?",
     answer:
-      "Yes. All 39 PDF, image, and smart document tools are completely free with no sign-ups, accounts, or usage limits.",
+      "Yes. All 45 PDF, image, and smart document tools are completely free with no sign-ups, accounts, or usage limits.",
   },
   {
     question: "Does KagojKit work offline?",

@@ -31,7 +31,6 @@ export async function pdfFileToImage(
   const pdfjs = await getPdfJs();
 
   const scale = Math.min(3, Math.max(0.5, options.scale));
-  const quality = Math.min(1, Math.max(0.1, options.quality));
 
   const loadingTask = pdfjs.getDocument({ data: bytes });
   let pdfDocument: Awaited<typeof loadingTask.promise>;

@@ -9,7 +9,7 @@ export interface ToolSeoDetail {
 }
 
 /**
- * Tool-specific FAQs and related tool links for all 39 KagojKit tools.
+ * Tool-specific FAQs and related tool links for all 45 KagojKit tools.
  */
 export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
   "merge-pdf": {
@@ -761,6 +761,196 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
       },
     ],
     relatedToolIds: ["fill-pdf-forms", "flatten-pdf", "edit-pdf", "sign-pdf"],
+  },
+  "compress-image": {
+    faqs: [
+      {
+        question: "How does compression mode work?",
+        answer:
+          "Recommended mode balances file size and quality. High quality preserves more detail. Maximum compression reduces size the most. Custom quality lets you set a specific level. Target size attempts to reach a specific KB goal, with dimension reduction as fallback.",
+      },
+      {
+        question: "Will reducing KB always succeed?",
+        answer:
+          "No. Very small targets may require reducing dimensions. If the target cannot be reached, the tool shows the smallest achievable result with original dimensions preserved when possible.",
+      },
+      {
+        question: "Does compression preserve transparency?",
+        answer:
+          "PNG and WebP transparency is preserved. JPEG does not support transparency - converting transparent images to JPEG will remove the alpha channel and warn the user.",
+      },
+      {
+        question: "Are my images uploaded for compression?",
+        answer:
+          "No. Compression runs completely inside your browser. Your files never leave your device.",
+      },
+    ],
+    relatedToolIds: ["image-converter", "resize-image-kb", "webp-heic-converter"],
+  },
+  "crop-image": {
+    faqs: [
+      {
+        question: "What crop presets are available?",
+        answer:
+          "Original, 1:1, 3:2, 2:3, 4:3, 3:4, 4:5, 5:4, 16:9, 9:16, and custom crop ratios.",
+      },
+      {
+        question: "Can I enter exact pixel coordinates for cropping?",
+        answer:
+          "Crop position and size are entered as percentages of the image width and height (X, Y, width, height), which map to pixel bounds for any image dimension.",
+      },
+      {
+        question: "How does EXIF orientation affect cropping?",
+        answer:
+          "The browser decodes the image into its displayed orientation before cropping, and the output is written as a fresh canvas without an orientation tag, so the visible orientation is preserved.",
+      },
+      {
+        question: "Can I crop to specific pixel dimensions?",
+        answer:
+          "Yes. Optional output width and height fields resize the cropped region. Leave 'Preserve cropped aspect ratio' enabled to avoid stretching, or disable it to force exact dimensions.",
+      },
+      {
+        question: "Are cropped images uploaded to a server?",
+        answer:
+          "No. Cropping runs completely inside your browser. Your files never leave your device.",
+      },
+    ],
+    relatedToolIds: ["image-converter", "resize-image-kb", "webp-heic-converter"],
+  },
+  "rotate-image": {
+    faqs: [
+      {
+        question: "What rotation angles are supported?",
+        answer:
+          "90° clockwise, 90° counterclockwise, 180°, and any custom finite angle. Rotation and horizontal/vertical flips can be combined in one pass.",
+      },
+      {
+        question: "Does rotation preserve image quality?",
+        answer:
+          "No. Rotation and flipping redraw pixels on a fresh canvas and re-encode the image in JPEG, PNG, or WebP, so lossy formats may change slightly. PNG output avoids lossy compression.",
+      },
+      {
+        question: "What happens when I rotate 90 or 270 degrees?",
+        answer:
+          "Width and height swap. The canvas is resized to the rotated bounding box so the whole image is preserved; custom angles use the same bounding-box calculation.",
+      },
+      {
+        question: "Can I rotate and then flip?",
+        answer:
+          "Yes. Rotation and horizontal/vertical flips are applied together around the image center in a single processing pass.",
+      },
+      {
+        question: "Are my images uploaded for rotation/flip?",
+        answer:
+          "No. Rotation and flip run completely inside your browser. Your files never leave your device.",
+      },
+    ],
+    relatedToolIds: ["image-converter", "resize-image-kb", "webp-heic-converter"],
+  },
+  "remove-image-metadata": {
+    faqs: [
+      {
+        question: "What metadata can be removed?",
+        answer:
+          "The output is redrawn on a fresh canvas and re-encoded, removing EXIF/GPS, XMP, IPTC, embedded thumbnails, PNG text chunks, and comments from the decoded image. ICC color profiles embedded in the original file are not carried over, so colors may shift slightly. Proprietary or application-specific metadata outside these containers is not separately inspected.",
+      },
+      {
+        question: "Will removing metadata reduce file size?",
+        answer:
+          "Often yes, especially if EXIF GPS data or embedded thumbnails are present, but not always. Because the image is re-encoded, the output can also be larger depending on the chosen format and quality.",
+      },
+      {
+        question: "Does removing orientation metadata affect visual orientation?",
+        answer:
+          "The browser decodes the image into its displayed orientation before redrawing, so the output pixels keep the visible orientation without needing an EXIF orientation tag.",
+      },
+      {
+        question: "Are images re-encoded when stripping metadata?",
+        answer:
+          "Yes. Every file is redrawn and re-encoded, so JPEG and WebP output may be lossy and color profiles are not retained. PNG output preserves transparency; JPEG flattens transparency onto white.",
+      },
+      {
+        question: "Is metadata removed externally or transmitted?",
+        answer:
+          "No. Metadata inspection and stripping run entirely inside your browser. No metadata is transmitted externally or logged.",
+      },
+      {
+        question: "Can I preserve some metadata while removing other fields?",
+        answer:
+          "No. This tool removes all detected metadata from the re-encoded output; selective metadata editing is not offered. If you need metadata kept, do not run the output through this tool.",
+      },
+    ],
+    relatedToolIds: ["image-converter", "resize-image-kb", "webp-heic-converter"],
+  },
+  "watermark-image": {
+    faqs: [
+      {
+        question: "What watermark types are supported?",
+        answer:
+          "Text watermarks (custom text, font size, color, opacity, rotation, margin, placement or tiling) and image watermarks (PNG, JPEG, or WebP logo with width scaling, opacity, rotation, placement or tiling).",
+      },
+      {
+        question: "Are local fonts used for text watermarks?",
+        answer:
+          "Yes. Text is drawn with the browser's local fonts. No external font requests are made during processing.",
+      },
+      {
+        question: "Can I place watermarks at specific positions?",
+        answer:
+          "Yes. Placement options include: top left, top center, top right, center left, center, center right, bottom left, bottom center, bottom right, and a repeated tiled pattern across the image. Drag placement is not supported; use the placement grid and margin controls.",
+      },
+      {
+        question: "Will watermark logos be uploaded externally?",
+        answer:
+          "No. Watermark logos are processed locally in your browser. No logos are uploaded to external services.",
+      },
+      {
+        question: "Can I add both text and image watermarks?",
+        answer:
+          "The tool supports either text or image watermarks per operation. For combined watermarks, process sequentially using the output from one as input to the other.",
+      },
+      {
+        question: "Are watermarked images uploaded to a server?",
+        answer:
+          "No. Watermarking runs completely inside your browser. Your files never leave your device.",
+      },
+    ],
+    relatedToolIds: ["image-converter", "resize-image-kb", "webp-heic-converter"],
+  },
+  "change-image-dpi": {
+    faqs: [
+      {
+        question: "What DPI presets are available?",
+        answer:
+          "72 DPI, 96 DPI, 150 DPI, 200 DPI, 300 DPI, 600 DPI, and custom DPI values.",
+      },
+      {
+        question: "What is the difference between the two DPI modes?",
+        answer:
+          "'Change resolution metadata' keeps pixel dimensions unchanged and writes the target DPI into the file; when the output format matches the source, the compressed image data is patched without re-encoding. 'Resample pixels' resizes the image so it prints at the requested physical size at the target DPI. Resampling up does not create additional original detail.",
+      },
+      {
+        question: "Can I print at 300 DPI without changing pixel dimensions?",
+        answer:
+          "Yes. Change resolution metadata keeps pixel dimensions and updates the DPI metadata. The physical print size changes accordingly (for example, a 3000×2000px image at 72 DPI prints at ~41.7×27.8 inches; at 300 DPI it prints at 10×6.7 inches).",
+      },
+      {
+        question: "Which formats support DPI metadata?",
+        answer:
+          "JPEG uses JFIF APP0 density (existing EXIF resolution tags are kept in sync). PNG uses the pHYs chunk in pixels per metre. WebP stores DPI in an EXIF chunk with the VP8X EXIF flag; some printing applications do not honor WebP EXIF resolution consistently, and WebP EXIF without resolution tags is replaced with a minimal resolution block. Not every application reads embedded DPI the same way.",
+      },
+      {
+        question: "Will DPI changes affect image quality?",
+        answer:
+          "Change-resolution mode with a matching output format patches metadata without recompressing pixels. Choosing a different output format re-encodes the image. Resample mode redraws pixels at the new dimensions and may affect quality, especially when upscaling. The tool explains this trade-off in the result summary.",
+      },
+      {
+        question: "Are DPI changes processed externally?",
+        answer:
+          "No. DPI adjustment runs completely inside your browser. No data is transmitted externally.",
+      },
+    ],
+    relatedToolIds: ["image-converter", "resize-image-kb", "webp-heic-converter"],
   },
 };
 

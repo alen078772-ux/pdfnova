@@ -77,17 +77,10 @@ export function FileUploadZone({
 
   const openFilePicker = () => {
     if (!isBusy && inputRef.current) {
-      const nativeInput = inputRef.current;
-      // Use dataTransfer for cross-browser reliability, especially WebKit.
-      // Some builds benefit from a native click fallback.
-      if (navigator.clipboard && window.DataTransfer && nativeInput.files) {
-        const dt = new DataTransfer();
-        dt.items.add(nativeInput.files[0]);
-        // Reset and set dataTransfer for consistent behavior
-        nativeInput.files = dt.files;
-      }
-      // Fall back to native click
-      nativeInput.click();
+      // Clear any stale selection first so re-picking the same file still
+      // fires a change event in every browser.
+      inputRef.current.value = "";
+      inputRef.current.click();
     }
   };
 

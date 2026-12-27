@@ -83,10 +83,10 @@ describe("Phase G.34 — Final Release Gap Closure Regressions", () => {
     expect(content).not.toContain("URL.revokeObjectURL(url), 1500");
   });
 
-  it("registers all 39 tool routes and document-studio route", () => {
-    expect(tools).toHaveLength(39);
+  it("registers all 45 tool routes and document-studio route", () => {
+    expect(tools).toHaveLength(45);
     const uniqueHrefs = new Set(tools.map((t) => t.href));
-    expect(uniqueHrefs.size).toBe(39);
+    expect(uniqueHrefs.size).toBe(45);
     expect(
       fs.existsSync(path.join(ROOT, "src/app/document-studio/page.tsx"))
     ).toBe(true);

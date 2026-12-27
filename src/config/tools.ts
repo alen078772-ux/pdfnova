@@ -43,7 +43,7 @@ const VALID_CATEGORIES: ReadonlySet<ToolCategory> = new Set<ToolCategory>([
 ]);
 
 /**
- * Single source of truth for all 39 KagojKit tools.
+ * Single source of truth for all 45 KagojKit tools.
  */
 export const tools: readonly ToolDefinition[] = [
   {
@@ -518,6 +518,84 @@ export const tools: readonly ToolDefinition[] = [
     color: CATEGORY_COLORS.image,
     status: "available",
     popular: true,
+  },
+  {
+    id: "compress-image",
+    name: "Compress Image",
+    description:
+      "Compress and resize photos to target KB size with multiple quality modes.",
+    href: "/compress-image",
+    category: "image",
+    icon: Minimize2,
+    keywords: ["compress", "image", "kb", "reduce", "size", "quality"],
+    color: CATEGORY_COLORS.image,
+    status: "available",
+    popular: false,
+  },
+  {
+    id: "crop-image",
+    name: "Crop Image",
+    description:
+      "Crop images with freeform selection or aspect-ratio presets.",
+    href: "/crop-image",
+    category: "image",
+    icon: Crop,
+    keywords: ["crop", "trim", "resize", "image", "selection"],
+    color: CATEGORY_COLORS.image,
+    status: "available",
+    popular: false,
+  },
+  {
+    id: "rotate-image",
+    name: "Rotate and Flip Image",
+    description:
+      "Rotate (90/180/270 degrees) and flip (horizontal/vertical) images.",
+    href: "/rotate-image",
+    category: "image",
+    icon: RotateCw,
+    keywords: ["rotate", "flip", "transform", "image"],
+    color: CATEGORY_COLORS.image,
+    status: "available",
+    popular: false,
+  },
+  {
+    id: "remove-image-metadata",
+    name: "Remove Image Metadata",
+    description:
+      "Remove EXIF, GPS, camera, and other metadata from images locally.",
+    href: "/remove-image-metadata",
+    category: "image",
+    icon: EyeOff,
+    keywords: ["metadata", "exif", "gps", "privacy", "strip"],
+    color: CATEGORY_COLORS.image,
+    status: "available",
+    popular: false,
+  },
+  {
+    id: "watermark-image",
+    name: "Watermark Image",
+    description:
+      "Add text or image watermarks with customizable placement, opacity, and rotation.",
+    href: "/watermark-image",
+    category: "image",
+    icon: Stamp,
+    keywords: ["watermark", "text", "logo", "brand", "protect"],
+    color: CATEGORY_COLORS.image,
+    status: "available",
+    popular: false,
+  },
+  {
+    id: "change-image-dpi",
+    name: "Change Image DPI",
+    description:
+      "Adjust DPI metadata or resample image for print dimensions.",
+    href: "/change-image-dpi",
+    category: "image",
+    icon: FilePlus,
+    keywords: ["dpi", "print", "resolution", "metadata"],
+    color: CATEGORY_COLORS.image,
+    status: "available",
+    popular: false,
   },
 ];
 

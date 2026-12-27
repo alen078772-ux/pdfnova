@@ -10,7 +10,7 @@ import sitemap from "@/app/sitemap";
 /**
  * Phase G.48 inventory-drift regressions (Steps 2 & 5).
  *
- * The authoritative source is `src/config/tools.ts` (39 standalone tools).
+ * The authoritative source is `src/config/tools.ts` (45 standalone tools).
  * Document Studio is a separate surface and must never be counted as a
  * 40th tool. Every other inventory (workspace switch, sitemap, upload
  * configs, FAQs, browser-smoke routes) must reconcile exactly.
@@ -36,8 +36,8 @@ function inventoriedRoutes(source: string): string[] {
 }
 
 describe("G.48 tool inventory reconciliation", () => {
-  it("has exactly 39 tools whose href is /<id>, including the 4 previously missing routes", () => {
-    expect(tools).toHaveLength(39);
+  it("has exactly 45 tools whose href is /<id>, including the 4 previously missing routes", () => {
+    expect(tools).toHaveLength(45);
     for (const tool of tools) {
       expect(tool.href).toBe(`/${tool.id}`);
     }
@@ -47,7 +47,7 @@ describe("G.48 tool inventory reconciliation", () => {
     expect(tools.some((tool) => tool.href === "/document-studio")).toBe(false);
   });
 
-  it("upload configs and SEO/FAQ records cover exactly the 39 tool ids (no drift, no extras)", () => {
+  it("upload configs and SEO/FAQ records cover exactly the 45 tool ids (no drift, no extras)", () => {
     const ids = tools.map((tool) => tool.id).sort();
     expect(Object.keys(toolUploadConfigs).sort()).toEqual(ids);
     expect(Object.keys(toolSeoDetails).sort()).toEqual(ids);
@@ -66,7 +66,7 @@ describe("G.48 tool inventory reconciliation", () => {
     expect(source).toContain("getToolById(toolId)");
   });
 
-  it("browser smoke inventory lists exactly the 39 registry routes and no skip-list", () => {
+  it("browser smoke inventory lists exactly the 45 registry routes and no skip-list", () => {
     const source = readRepoFile("tests/browser_smoke.py");
     const inventoried = new Set(inventoriedRoutes(source));
     expect([...inventoried].sort()).toEqual(tools.map((tool) => tool.href).sort());
@@ -122,11 +122,11 @@ describe("G.48 site URL normalization", () => {
   });
 });
 
-describe("G.48 Document Studio & shared batch capabilities are separate from the 39-tool count", () => {
+describe("G.48 Document Studio & shared batch capabilities are separate from the 45-tool count", () => {
   it("Document Studio is a distinct surface, not a 40th tool, and the browser harness gates on it separately", () => {
     const source = readRepoFile("tests/browser_smoke.py");
     const inventoried = inventoriedRoutes(source);
-    expect(inventoried).toHaveLength(39);
+    expect(inventoried).toHaveLength(45);
     expect(inventoried).not.toContain("/document-studio");
     expect(source).toContain("def run_document_studio_checks(");
     expect(source).toContain('"document_studio_status"');
@@ -144,7 +144,7 @@ describe("G.48 Document Studio & shared batch capabilities are separate from the
     // Vercel Preview injects vercel.live tooling blocked by the production CSP;
     // the harness classifies that as platform noise, never as an app pass.
     expect(source).toContain("preview_platform_console_errors");
-    // Batch queue tools stay in the 39-tool registry exactly once.
+    // Batch queue tools stay in the 45-tool registry exactly once.
     const batchCapable = ["rotate-pdf", "protect-pdf", "compress-pdf-kb", "pdf-to-pdfa", "pdf-to-powerpoint"];
     for (const id of batchCapable) {
       expect(tools.filter((tool) => tool.id === id)).toHaveLength(1);
@@ -158,7 +158,7 @@ describe("G.48 Document Studio & shared batch capabilities are separate from the
       expect(source).toContain(`"${route}": self.test_`);
     }
     const mapped = [...source.matchAll(/"(\/[a-z0-9-]+)": self\.(test_[a-z0-9_]+)/g)];
-    expect(mapped.length).toBeGreaterThanOrEqual(39);
+    expect(mapped.length).toBeGreaterThanOrEqual(45);
     for (const [, , method] of mapped) {
       expect(source).toContain(`def ${method}(self)`);
     }

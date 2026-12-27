@@ -6,6 +6,7 @@ and JSON output schema. They do not intentionally break live production.
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -66,6 +67,28 @@ class TestHealthCheckExitCodes:
         # Exit code 2 means config error; the default URL may mask this
         # Just verify the script runs without crashing
         assert result.returncode in (0, 1, 2), f"Unexpected exit code: {result.returncode}"
+
+
+class TestToolRouteCoverage:
+    """Static route-inventory checks (no production requests required)."""
+
+    def test_all_45_tools_and_document_studio_listed(self):
+        source = HEALTH_CHECK_SCRIPT.read_text(encoding="utf-8")
+        block = source.split("ALL_TOOL_ROUTES = [", 1)[1].split("]", 1)[0]
+        routes = re.findall(r'"(/[^"]*)"', block)
+        assert "/" in routes
+        assert "/document-studio" in routes
+        for route in [
+            "/compress-image",
+            "/crop-image",
+            "/rotate-image",
+            "/remove-image-metadata",
+            "/watermark-image",
+            "/change-image-dpi",
+        ]:
+            assert route in routes, f"Missing G.61 route in health check: {route}"
+        tool_routes = [r for r in routes if r not in ("/", "/document-studio")]
+        assert len(tool_routes) == 45, f"Expected 45 tool routes, found {len(tool_routes)}"
 
 
 class TestMonitoringJsonSchema:

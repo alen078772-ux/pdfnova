@@ -38,7 +38,9 @@ ALL_TOOL_ROUTES = [
     "/flatten-pdf", "/pdf-form-creator", "/compare-pdf", "/repair-pdf", "/html-to-pdf",
     "/ocr-pdf", "/pdf-to-word", "/word-to-pdf", "/pdf-to-excel", "/excel-to-pdf",
     "/pdf-to-powerpoint", "/powerpoint-to-pdf", "/pdf-to-pdfa", "/resize-image-kb",
-    "/image-converter", "/webp-heic-converter", "/compress-pdf-kb", "/photo-signature-maker",
+    "/image-converter", "/webp-heic-converter", "/compress-image", "/crop-image",
+    "/rotate-image", "/remove-image-metadata", "/watermark-image", "/change-image-dpi",
+    "/compress-pdf-kb", "/photo-signature-maker",
     "/id-card-combiner", "/passport-photo-sheet", "/exam-photo-maker",
     "/document-studio",
 ]
@@ -101,7 +103,7 @@ def check_homepage():
 
 
 def check_all_routes():
-    """Check all 39 tool routes + Document Studio."""
+    """Check all 45 tool routes + homepage + Document Studio."""
     results = []
     failed = []
     for route in ALL_TOOL_ROUTES:

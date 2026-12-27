@@ -28,8 +28,8 @@ function walkFiles(dir: string): string[] {
 }
 
 describe("Phase G.27 Final Release Candidate & Launch Readiness", () => {
-  it("verifies all 39 tools have routes, metadata, FAQs, upload configs, workspace registration, and sitemap coverage", () => {
-    expect(tools).toHaveLength(39);
+  it("verifies all 45 tools have routes, metadata, FAQs, upload configs, workspace registration, and sitemap coverage", () => {
+    expect(tools).toHaveLength(45);
 
     const sitemapPaths = new Set(
       sitemap().map((entry) => new URL(entry.url).pathname)

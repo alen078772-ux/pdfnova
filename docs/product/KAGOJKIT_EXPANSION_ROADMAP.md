@@ -57,49 +57,48 @@
 
 ---
 
-## PHASE G.61 — Image Tool Expansion
+## PHASE G.61 — Image Tool Expansion (DELIVERED as G.61.1)
 
-### Missing Capabilities (Prioritized)
+**Status: implemented and verified on branch `rebrand/kagojkit` (45 tools total).**
 
-| # | Feature | User Value | Feasibility | Dependencies | Implementation Approach |
-|---|---------|------------|-------------|--------------|----------------------|
-| 1 | **Crop Image** | High — common image editing need | B | HTML5 Canvas `crop()` or manual selection + redraw | Extend `ImageConverterWorkspace.tsx` with drag-to-crop selection; export cropped canvas as new image |
-| 2 | **Rotate and Flip Image** | Medium — basic image adjustment | B | Canvas `rotate()`, `scale(-1, 1)`, `scale(1, -1)` | Add rotate (90/180/270) and flip (horizontal/vertical) buttons to existing image-converter |
-| 3 | **Remove Image Metadata** | High — privacy-focused; EXIF stripping | B | `exif-js` library or manual TIFF header parsing | Add "Strip metadata" toggle to image-converter; use existing library if available, otherwise manual parsing |
-| 4 | **Image Watermark** | Medium — branding/protection need | C | Canvas overlay text/image; requires blending logic | Deferred to G.62; requires texture atlas and positioning logic |
-| 5 | **Image DPI adjustment** | Low — print-focused | C | Requires DPI metadata handling and resampling | Deferred |
-| 6 | **Background removal** | High — AI-powered; but technically constrained | D | Would require TensorFlow.js or external API — contradicts client-side only policy | Explicitly declined; violates privacy-first architecture |
+The original G.61 plan below was superseded by the approved G.61.1 delivery after parity review. The six capabilities were delivered as standalone client-side tools (rather than modes inside `image-converter`) and all share the `BatchQueueWorkspace` infrastructure for multi-file queues, per-file status, individual downloads, and ZIP export (up to 25 files, 25 MB each, JPG/PNG/WebP).
 
-### Implementation Plan
+### Delivered Capabilities
 
-**G.61.1 — Crop Image** (sprint 1)
-- Extend `ImageConverterWorkspace.tsx` with crop selection rectangle
-- Implement: on `mousedown/mousemove/mouseup`, capture selection area; `canvas.drawImage(source, sx, sy, sw, sh, 0, 0, sw, sh)`; export as new image
-- Add: "Keep scale" toggle; "Reset" button
-- Test: Chromium/Firefox/WebKit — select crop region; export cropped image; verify dimensions
-- **Acceptance**: Croppable region selection; exported image contains only selected area; dimensions match selection
+| # | Feature | Route | Status | Notes |
+|---|---------|-------|--------|-------|
+| 1 | **Compress Image** | `/compress-image` | ✅ Delivered | Presets, custom quality, and best-effort target file size with honest "target not reached" feedback |
+| 2 | **Crop Image** | `/crop-image` | ✅ Delivered | Percent crop controls, aspect presets (including per-file centered crop in batch), optional resize; canvas re-encode |
+| 3 | **Rotate and Flip Image** | `/rotate-image` | ✅ Delivered | 90°/180°/270° rotation and horizontal/vertical flip |
+| 4 | **Remove Image Metadata** | `/remove-image-metadata` | ✅ Delivered | JPEG/PNG/WebP metadata inspection and canvas re-encode removal; GPS never logged; honest disclosure that canvas re-encoding is not lossless |
+| 5 | **Watermark Image** | `/watermark-image` | ✅ Delivered | Text or logo watermark with placement, opacity, rotation, margin, tiling, quality/format options |
+| 6 | **Change Image DPI** | `/change-image-dpi` | ✅ Delivered | JFIF/EXIF/pHYs/WebP resolution metadata with JFIF+EXIF sync, optional resampling; documents WebP print-app limitations and PNG pHYs rounding |
+| — | **Background removal** | — | ❌ Declined | Requires neural network/external processing; conflicts with 100% client-side privacy-first architecture |
 
-**G.61.2 — Rotate and Flip Image** (sprint 1-2)
-- Add rotate buttons (90° clockwise, 90° counterclockwise, flip horizontal, flip vertical) to image-converter
-- Implement: `ctx.rotate(angle * Math.PI / 180)`; `ctx.scale(-1, 1)` for horizontal flip
-- Test: all three browsers — rotate and flip; verify export
-- **Acceptance**: Rotate/flip functional; export produces correct transformation; no image quality degradation beyond expected canvas rasterization
+### Delivered Implementation Notes
 
-**G.61.3 — Remove Image Metadata** (sprint 2)
-- Add "Strip metadata" toggle to image-converter
-- Implement: if selected, strip EXIF data from output blob using `exif-js` or manual header manipulation
-- Test: load image with EXIF orientation; strip metadata; verify orientation reset; verify file size reduction
-- **Acceptance**: Metadata stripped; orientation corrected; file size reduced (if EXIF was present)
+- Added six workspace components and six processors under `src/lib/processors/image/` plus shared `image-output.ts` and `image-workspace-utils.ts`.
+- Added `ChangeImageDPIWorkspace.tsx` and updated `tool-configs.ts`, `tool-faqs.ts`, and `tools.ts` registrations for 45 tools.
+- All six workspaces support single mode (preserving existing upload/reset/action/download UX) and batch mode via `BatchModeSwitch` + `BatchQueueWorkspace` with ZIP base names `kagojkit-*-images`.
+- Batch processing reuses current UI options per run; Crop aspect presets are computed per decoded file via `computeAspectCropRect`; Change DPI and Watermark validate options before starting.
+- Campaign-required regression tests were added in `tests/image-tools-expansion.test.ts` covering crop aspect geometry, JFIF/EXIF DPI conflict sync, PNG pHYs dedupe/placement, WebP EXIF resolution updates and metadata inspection, and batch upload config.
+- Browser smoke coverage (`tests/browser_smoke.py`) includes all 45 routes, new-tool functional tests, privacy flows, batch ZIP checks, and mobile checks at 375×667, 390×844, 430×932, 768×1024.
+- Monitoring/health check route inventory updated to 45 tools in `scripts/health_check.py` and `tests/test_monitoring_regression.py`.
+
+### Honest Limitations
+
+- Canvas re-encoding may be lossy and may drop color profiles/EXIF/XMP/IPTC; no universal lossless claim is made.
+- Change DPI updates metadata and, when requested, resamples pixels; print applications may ignore WebP DPI metadata; PNG pHYs stores pixels-per-meter so DPI is rounded.
+- Remove Metadata removes metadata by re-encoding pixels rather than byte-preserving stripping.
+- Compress target-size mode is best-effort and reports when the requested target is not reached.
 
 ### G.61 Delivery Criteria
 
-- ✅ Crop Image: functional in Chromium, Firefox, WebKit
-- ✅ Rotate and Flip Image: functional in all three browsers
-- ✅ Remove Image Metadata: functional; strips EXIF; optional toggle
-- ✅ No new standalone routes (enhance existing `image-converter`)
-- ✅ 39 tools preserved
-- ✅ 100% client-side processing maintained
-- ✅ Quality gates pass
+- ✅ Six image tools functional in Chromium, Firefox, WebKit (recorded in `docs/audits/PHASE_G_61_ADVANCED_IMAGE_TOOLS_REPORT.md`)
+- ✅ Batch/ZIP support on all six new tools
+- ✅ 45 tools total (39 original preserved)
+- ✅ 100% client-side processing maintained; no uploads/telemetry/credentials
+- ✅ Quality gates documented with actual measured results in the G.61 report
 
 ---
 

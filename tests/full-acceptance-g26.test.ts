@@ -59,7 +59,7 @@ async function makeSamplePdfBytes(pageCount = 3): Promise<Uint8Array> {
 
 describe("Phase G.26 Full Product Acceptance & Regression", () => {
   it("verifies dynamic tool inventory consistency across tools, configs, FAQs, workspace, and sitemap", () => {
-    expect(tools.length).toBeGreaterThanOrEqual(39);
+    expect(tools.length).toBeGreaterThanOrEqual(45);
     const ids = new Set<string>();
     const workspaceSource = fs.readFileSync(
       path.resolve("src/components/tools/ToolWorkspace.tsx"),

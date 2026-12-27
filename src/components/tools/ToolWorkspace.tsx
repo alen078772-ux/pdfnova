@@ -142,6 +142,54 @@ const ImageConverterWorkspace = dynamic(
   { loading: () => <WorkspaceLoadingSkeleton /> }
 );
 
+const CropImageWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/CropImageWorkspace").then(
+      (m) => m.CropImageWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const CompressImageWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/CompressImageWorkspace").then(
+      (m) => m.CompressImageWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const RotateImageWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/RotateImageWorkspace").then(
+      (m) => m.RotateImageWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const RemoveImageMetadataWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/RemoveImageMetadataWorkspace").then(
+      (m) => m.RemoveImageMetadataWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const WatermarkImageWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/WatermarkImageWorkspace").then(
+      (m) => m.WatermarkImageWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const ChangeImageDPIWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/ChangeImageDPIWorkspace").then(
+      (m) => m.ChangeImageDPIWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
 const CompressPdfKbWorkspace = dynamic(
   () =>
     import("@/components/tools/workspaces/SmartWorkspaces").then(
@@ -444,6 +492,48 @@ export function ToolWorkspace({
       case "image-converter":
         return (
           <ImageConverterWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
+        );
+      case "crop-image":
+        return (
+          <CropImageWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
+        );
+      case "compress-image":
+        return (
+          <CompressImageWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
+        );
+      case "rotate-image":
+        return (
+          <RotateImageWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
+        );
+      case "remove-image-metadata":
+        return (
+          <RemoveImageMetadataWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
+        );
+      case "watermark-image":
+        return (
+          <WatermarkImageWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
+        );
+      case "change-image-dpi":
+        return (
+          <ChangeImageDPIWorkspace
             toolName={toolName}
             uploadConfig={uploadConfig}
           />

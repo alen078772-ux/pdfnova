@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 KagojKit Comprehensive Browser Functional Test Suite
-Tests all 39 tools with actual client-side processing, download validation, and security checks.
+Tests all 45 tools with actual client-side processing, download validation, and security checks.
 """
 
 import json
@@ -26,7 +26,7 @@ BYPASS_SECRET = os.environ.get("VERCEL_AUTOMATION_BYPASS_SECRET")
 BROWSER_NAME = os.environ.get("KAGOJKIT_BROWSER", "chromium").strip().lower()
 QUICK_ROUTES_ONLY = os.environ.get("KAGOJKIT_QUICK_ROUTES") == "1"
 
-# All 39 tool routes from the authoritative tool registry
+# All 45 tool routes from the authoritative tool registry
 ALL_TOOL_ROUTES = [
     # PDF Tools (27)
     ("/merge-pdf", "pdf", "Merge PDFs", 2, "pdf"),
@@ -61,10 +61,16 @@ ALL_TOOL_ROUTES = [
     ("/powerpoint-to-pdf", "pptx", "Create PDF", 1, "pdf"),
     ("/pdf-to-pdfa", "pdf", "Convert to PDF/A", 1, "pdf"),
 
-    # Image Tools (4)
+    # Image Tools (10)
     ("/resize-image-kb", "image", "Resize to KB", 1, "jpg"),
     ("/image-converter", "image", "Convert", 1, "png"),
     ("/webp-heic-converter", "image", "Convert", 1, "webp"),
+    ("/compress-image", "image", "Compress Image", 1, "jpg"),
+    ("/crop-image", "image", "Crop Image", 1, "jpg"),
+    ("/rotate-image", "image", "Rotate Image", 1, "jpg"),
+    ("/remove-image-metadata", "image", "Remove Metadata", 1, "png"),
+    ("/watermark-image", "image", "Add Watermark", 1, "jpg"),
+    ("/change-image-dpi", "image", "Change DPI", 1, "jpg"),
 
     # Smart Tools (8)
     ("/compress-pdf-kb", "pdf", "Compress to KB", 1, "pdf"),
@@ -74,7 +80,7 @@ ALL_TOOL_ROUTES = [
     ("/exam-photo-maker", "image", "Create Photo", 1, "jpg"),
 ]
 
-# Phase G.48: there is deliberately NO skip-list. Every one of the 39 tools
+# Phase G.48: there is deliberately NO skip-list. Every one of the 45 tools
 # gets an executed functional test (custom or generic). Tools that cannot be
 # completed are reported FAIL with the observed UI state, never skipped-as-pass.
 ACTION_BUTTON_PATTERNS = {
@@ -112,6 +118,12 @@ ACTION_BUTTON_PATTERNS = {
     "/resize-image-kb": r"Resize Image",
     "/image-converter": r"Convert",
     "/webp-heic-converter": r"Convert",
+    "/compress-image": r"Compress Image",
+    "/crop-image": r"Crop Image",
+    "/rotate-image": r"Rotate Image",
+    "/remove-image-metadata": r"Remove Metadata",
+    "/watermark-image": r"Add Watermark",
+    "/change-image-dpi": r"Change DPI",
     # Smart Tools
     "/photo-signature-maker": r"Generate Output",
     "/exam-photo-maker": r"Generate Exam Photo|Generate",
@@ -1553,6 +1565,42 @@ class ToolTester:
         self.click_reset()
         return result
 
+    def test_compress_image(self) -> dict:
+        return self.generic_test(
+            "/compress-image", "compress-image", [self.fixtures["png"]], "jpg",
+            r"Compress Image",
+        )
+
+    def test_crop_image(self) -> dict:
+        return self.generic_test(
+            "/crop-image", "crop-image", [self.fixtures["png"]], "jpg",
+            r"Crop Image",
+        )
+
+    def test_rotate_image(self) -> dict:
+        return self.generic_test(
+            "/rotate-image", "rotate-image", [self.fixtures["png"]], "jpg",
+            r"Rotate Image",
+        )
+
+    def test_remove_image_metadata(self) -> dict:
+        return self.generic_test(
+            "/remove-image-metadata", "remove-image-metadata", [self.fixtures["png"]], "png",
+            r"Remove Metadata",
+        )
+
+    def test_watermark_image(self) -> dict:
+        return self.generic_test(
+            "/watermark-image", "watermark-image", [self.fixtures["png"]], "jpg",
+            r"Add Watermark",
+        )
+
+    def test_change_image_dpi(self) -> dict:
+        return self.generic_test(
+            "/change-image-dpi", "change-image-dpi", [self.fixtures["png"]], "jpg",
+            r"Change DPI",
+        )
+
     def test_word_to_pdf(self) -> dict:
         """Test Word to PDF conversion."""
         result = {"tool": "word-to-pdf", "route": "/word-to-pdf", "status": "FAIL", "details": []}
@@ -2132,6 +2180,12 @@ class ToolTester:
             "/image-converter": self.test_image_converter,
             "/resize-image-kb": self.test_resize_image_kb,
             "/webp-heic-converter": self.test_webp_heic_converter,
+            "/compress-image": self.test_compress_image,
+            "/crop-image": self.test_crop_image,
+            "/rotate-image": self.test_rotate_image,
+            "/remove-image-metadata": self.test_remove_image_metadata,
+            "/watermark-image": self.test_watermark_image,
+            "/change-image-dpi": self.test_change_image_dpi,
             "/compress-pdf-kb": self.test_compress_pdf_kb,
             "/word-to-pdf": self.test_word_to_pdf,
             "/compare-pdf": self.test_compare_pdf,
@@ -2280,6 +2334,12 @@ def run_privacy_checks(page, base_url: str, fixtures: dict) -> dict:
         ("/jpg-to-pdf", fixtures["jpg"], r"Create PDF"),
         ("/protect-pdf", fixtures["pdf_single"], r"Protect PDF"),
         ("/pdf-to-jpg", fixtures["pdf_single"], r"Convert to JPG"),
+        ("/compress-image", fixtures["png"], r"Compress Image"),
+        ("/crop-image", fixtures["png"], r"Crop Image"),
+        ("/rotate-image", fixtures["png"], r"Rotate Image"),
+        ("/remove-image-metadata", fixtures["png"], r"Remove Metadata"),
+        ("/watermark-image", fixtures["png"], r"Add Watermark"),
+        ("/change-image-dpi", fixtures["png"], r"Change DPI"),
     ]
     try:
         for route, files, action in flows:
@@ -2359,30 +2419,89 @@ def run_privacy_checks(page, base_url: str, fixtures: dict) -> dict:
 # MOBILE & ACCESSIBILITY TESTS
 # =============================================================================
 
-def run_mobile_accessibility_tests(page, base_url: str) -> dict:
-    """Responsive checks at the four mandated viewports (Step 7)."""
+def run_mobile_accessibility_tests(
+    page, base_url: str, fixtures: dict | None = None
+) -> dict:
+    """Responsive checks at the four mandated G.61 viewports.
+
+    Covers overflow, accessible controls, image previews, crop interaction,
+    download, and dark mode on the six advanced image tools plus representative
+    existing routes.
+    """
     results = {"viewports": [], "passed": 0, "failed": 0}
     viewports = [
-        {"name": "mobile-small", "width": 360, "height": 800},
-        {"name": "mobile-standard", "width": 390, "height": 844},
-        {"name": "tablet", "width": 768, "height": 1024},
-        {"name": "desktop", "width": 1440, "height": 900},
+        {"name": "mobile-375", "width": 375, "height": 667},
+        {"name": "mobile-390", "width": 390, "height": 844},
+        {"name": "mobile-430", "width": 430, "height": 932},
+        {"name": "tablet-768", "width": 768, "height": 1024},
     ]
-    test_paths = ["/", "/merge-pdf", "/compress-pdf-kb", "/webp-heic-converter", "/document-studio"]
+    legacy_paths = ["/", "/merge-pdf", "/compress-pdf-kb", "/webp-heic-converter", "/document-studio"]
+    advanced_paths = [
+        "/compress-image",
+        "/crop-image",
+        "/rotate-image",
+        "/remove-image-metadata",
+        "/watermark-image",
+        "/change-image-dpi",
+    ]
+    test_paths = legacy_paths + advanced_paths
+
+    def record(vp_results, path, name, ok, detail=""):
+        results["passed" if ok else "failed"] += 1
+        vp_results["tests"].append(
+            {
+                "path": path,
+                "check": name,
+                "status": "PASS" if ok else "FAIL",
+                "detail": detail[:200],
+            }
+        )
+
+    def accessible_controls_ok():
+        return page.evaluate(
+            r"""() => {
+                const visible = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+                const named = (el) => {
+                    const text = (el.innerText || el.textContent || '').trim();
+                    if (text) return true;
+                    if (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.getAttribute('title')) return true;
+                    if (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) return true;
+                    if (el.closest('label')) return true;
+                    if (el.getAttribute('aria-hidden') === 'true') return true;
+                    return false;
+                };
+                const bad = [];
+                for (const el of document.querySelectorAll('button, select, input, textarea, a')) {
+                    if (!visible(el)) continue;
+                    if (el.type === 'hidden') continue;
+                    if (!named(el)) bad.push(`${el.tagName.toLowerCase()}:${(el.id || el.name || el.textContent || '').trim().slice(0,30)}`);
+                }
+                return { ok: bad.length === 0, bad };
+            }"""
+        )
 
     for vp in viewports:
         page.set_viewport_size({"width": vp["width"], "height": vp["height"]})
         vp_results = {"viewport": vp["name"], "size": f"{vp['width']}x{vp['height']}", "tests": []}
+
+        # Ensure dark mode is active for the advanced image checks, then restore.
+        page.goto(base_url, wait_until="networkidle")
+        initial_dark = page.evaluate("document.documentElement.classList.contains('dark')")
+        if not initial_dark:
+            try:
+                page.locator("button[aria-label*='theme' i], button[title*='theme' i]").first.click()
+                page.wait_for_timeout(250)
+            except Exception:
+                pass
+
         for path in test_paths:
             page.goto(f"{base_url}{path}", wait_until="networkidle")
-            page.wait_for_timeout(400)
+            page.wait_for_timeout(300)
             overflow = page.evaluate(
                 "document.documentElement.scrollWidth > window.innerWidth + 1"
             )
-            vp_results["tests"].append(
-                {"path": path, "overflow": "FAIL" if overflow else "PASS"}
-            )
-            results["failed" if overflow else "passed"] += 1
+            record(vp_results, path, "no_overflow", not overflow,
+                   "" if not overflow else f"scrollWidth={page.evaluate('document.documentElement.scrollWidth')}")
 
             file_input_count = page.locator("input[type='file']").count()
             if file_input_count > 0:
@@ -2398,13 +2517,57 @@ def run_mobile_accessibility_tests(page, base_url: str) -> dict:
                         );
                     }"""
                 )
-                vp_results["tests"].append(
-                    {"path": path, "accessible_label": "PASS" if has_label else "FAIL"}
-                )
-                results["passed" if has_label else "failed"] += 1
+                record(vp_results, path, "accessible_file_input", has_label)
+
+            if path in advanced_paths:
+                controls = accessible_controls_ok()
+                record(vp_results, path, "accessible_controls", controls["ok"], str(controls.get("bad", [])))
+                dark_ok = page.evaluate("document.documentElement.classList.contains('dark')")
+                record(vp_results, path, "dark_mode", dark_ok)
+                if fixtures:
+                    page.locator("input[type='file']").first.set_input_files(fixtures["png"])
+                    page.wait_for_timeout(400)
+                    preview = page.locator("img[alt*='preview' i]").first
+                    try:
+                        preview.wait_for(state="visible", timeout=8000)
+                        preview_ok = preview.evaluate("(el) => el.complete && el.naturalWidth > 0")
+                    except Exception:
+                        preview_ok = False
+                    record(vp_results, path, "preview_visible", preview_ok)
+
+                    if path == "/crop-image":
+                        try:
+                            aspect = page.locator("#crop-aspect")
+                            aspect.select_option("1:1")
+                            page.wait_for_timeout(200)
+                            width_val = float(page.locator("#crop-width").input_value())
+                            record(vp_results, path, "crop_interaction", 0 < width_val < 100,
+                                   f"crop width after 1:1 = {width_val}%")
+                            action = page.get_by_role("button", name=re.compile(r"^Crop Image$", re.I)).first
+                            action.click()
+                            dl_btn = page.get_by_role("button", name=re.compile(r"^Download", re.I)).first
+                            dl_btn.wait_for(state="visible", timeout=20000)
+                            with page.expect_download(timeout=15000) as dl:
+                                dl_btn.click()
+                            content = dl.value.path().read_bytes() if dl.value.path() else b""
+                            ok, msg = validate_image_output(content, "jpg")
+                            record(vp_results, path, "download", ok, msg)
+                            reset = page.get_by_role("button", name=re.compile(r"^Reset$", re.I))
+                            if reset.count():
+                                reset.first.click()
+                                page.wait_for_timeout(200)
+                        except Exception as exc:
+                            record(vp_results, path, "crop_download_flow", False, str(exc))
+
+        if not initial_dark:
+            page.goto(base_url, wait_until="networkidle")
+            try:
+                page.locator("button[aria-label*='theme' i], button[title*='theme' i]").first.click()
+                page.wait_for_timeout(200)
+            except Exception:
+                pass
         results["viewports"].append(vp_results)
     return results
-
 
 def run_accessibility_checks(page, base_url: str) -> dict:
     """Keyboard/focus/name checks beyond viewport overflow (Step 7)."""
@@ -2471,7 +2634,7 @@ def run_accessibility_checks(page, base_url: str) -> dict:
 
 
 # =============================================================================
-# DOCUMENT STUDIO (separate surface — not counted among the 39 tools)
+# DOCUMENT STUDIO (separate surface — not counted among the 45 tools)
 # =============================================================================
 
 def run_document_studio_checks(page, base_url: str, fixtures: dict) -> dict:
@@ -2534,100 +2697,164 @@ def run_document_studio_checks(page, base_url: str, fixtures: dict) -> dict:
 
 
 # =============================================================================
-# SHARED BATCH QUEUE + ZIP ARCHIVE (separate from the 39-tool count)
+# SHARED BATCH QUEUE + ZIP ARCHIVE (separate from the 45-tool count)
 # =============================================================================
 
 def run_batch_zip_checks(page, base_url: str, fixtures: dict) -> dict:
     """Exercise the shared BatchQueueWorkspace (batch processing + ZIP export).
 
-    Uses /rotate-pdf batch mode with two synthetic PDFs and independently
-    parses the downloaded ZIP (zipfile + manifest JSON + PDF validation).
+    Covers /rotate-pdf plus all six advanced G.61 image tools. Each downloaded
+    ZIP is independently parsed (zipfile + manifest JSON + output validation).
     """
     import io
     import json as _json
     import time as _time
     import zipfile
 
-    result = {"status": "FAIL", "details": []}
+    result = {"status": "FAIL", "details": [], "cases": []}
     tester = ToolTester(page, base_url, fixtures, {})
     page.set_viewport_size({"width": 1280, "height": 800})
-    try:
-        tester.goto_route("/rotate-pdf")
-        page.wait_for_timeout(600)
-        batch_tab = page.get_by_role("tab", name=re.compile(r"Batch Queue", re.I))
-        if not batch_tab.count():
-            result["details"].append("FAIL: Batch Queue (ZIP) tab not found")
-            return result
-        batch_tab.first.click()
-        page.wait_for_timeout(600)
-        batch_input = page.locator("input[type='file']").first
-        batch_input.set_input_files([fixtures["pdf_single"], fixtures["pdf_two_pages"]])
-        page.wait_for_timeout(1000)
-        if not tester.click_action(r"Start Batch"):
-            result["details"].append(
-                f"FAIL: Start Batch not clickable; enabled: {tester.enabled_button_names()}"
-            )
-            return result
-        zip_btn = page.get_by_role("button", name=re.compile(r"Download All as ZIP", re.I))
-        deadline = _time.monotonic() + 90
-        ready = False
-        while _time.monotonic() < deadline:
-            if zip_btn.count() and zip_btn.first.is_visible() and zip_btn.first.is_enabled():
-                ready = True
-                break
-            page.wait_for_timeout(400)
-        if not ready:
-            result["details"].append(
-                f"FAIL: ZIP download never enabled; status: {tester.debug_status()}"
-            )
-            return result
-        with page.expect_download(timeout=20000) as dl:
-            zip_btn.first.click()
-        content = dl.value.path().read_bytes() if dl.value.path() else None
-        if not content:
-            result["details"].append("FAIL: ZIP download produced no bytes")
-            return result
+
+    cases = [
+        ("/rotate-pdf", [fixtures["pdf_single"], fixtures["pdf_two_pages"]], "pdf", "rotate-pdf"),
+        ("/compress-image", [fixtures["png"], fixtures["jpg"]], "image", "compress-image"),
+        ("/crop-image", [fixtures["png"], fixtures["jpg"]], "image", "crop-image"),
+        ("/rotate-image", [fixtures["png"], fixtures["jpg"]], "image", "rotate-image"),
+        ("/remove-image-metadata", [fixtures["png"], fixtures["jpg"]], "image", "remove-image-metadata"),
+        ("/watermark-image", [fixtures["png"], fixtures["jpg"]], "image", "watermark-image"),
+        ("/change-image-dpi", [fixtures["png"], fixtures["jpg"]], "image", "change-image-dpi"),
+    ]
+
+    all_ok = True
+    for route, files, kind, label in cases:
+        detail = []
         try:
+            tester.goto_route(route)
+            page.wait_for_timeout(500)
+            batch_tab = page.get_by_role("tab", name=re.compile(r"Batch Queue", re.I))
+            if not batch_tab.count():
+                detail.append("FAIL: Batch Queue (ZIP) tab not found")
+                all_ok = False
+                result["details"].extend(f"{label}: {d}" for d in detail)
+                result["cases"].append({"route": route, "status": "FAIL", "details": detail})
+                continue
+            batch_tab.first.click()
+            page.wait_for_timeout(500)
+            batch_input = page.locator("input[type='file']").first
+            batch_input.set_input_files(files)
+            page.wait_for_timeout(900)
+            if not tester.click_action(r"Start Batch"):
+                detail.append(
+                    f"FAIL: Start Batch not clickable; enabled: {tester.enabled_button_names()}"
+                )
+                all_ok = False
+                result["details"].extend(f"{label}: {d}" for d in detail)
+                result["cases"].append({"route": route, "status": "FAIL", "details": detail})
+                continue
+            zip_btn = page.get_by_role("button", name=re.compile(r"Download All as ZIP", re.I))
+            deadline = _time.monotonic() + 90
+            ready = False
+            while _time.monotonic() < deadline:
+                if zip_btn.count() and zip_btn.first.is_visible() and zip_btn.first.is_enabled():
+                    ready = True
+                    break
+                page.wait_for_timeout(400)
+            if not ready:
+                detail.append(f"FAIL: ZIP download never enabled; status: {tester.debug_status()}")
+                all_ok = False
+                result["details"].extend(f"{label}: {d}" for d in detail)
+                result["cases"].append({"route": route, "status": "FAIL", "details": detail})
+                continue
+            with page.expect_download(timeout=20000) as dl:
+                zip_btn.first.click()
+            content = dl.value.path().read_bytes() if dl.value.path() else None
+            if not content:
+                detail.append("FAIL: ZIP download produced no bytes")
+                all_ok = False
+                result["details"].extend(f"{label}: {d}" for d in detail)
+                result["cases"].append({"route": route, "status": "FAIL", "details": detail})
+                continue
             with zipfile.ZipFile(io.BytesIO(content)) as zf:
                 names = zf.namelist()
                 bad = zf.testzip()
                 if bad:
-                    result["details"].append(f"FAIL: corrupt ZIP entry: {bad}")
-                    return result
-                pdf_names = [n for n in names if n.lower().endswith(".pdf")]
-                if len(pdf_names) != 2:
-                    result["details"].append(
-                        f"FAIL: expected 2 PDF entries in batch ZIP, got {names}"
-                    )
-                    return result
-                for name in pdf_names:
-                    ok, msg = validate_pdf_output(zf.read(name))
-                    if not ok:
-                        result["details"].append(f"FAIL: ZIP entry {name} invalid: {msg}")
-                        return result
+                    detail.append(f"FAIL: corrupt ZIP entry: {bad}")
+                    all_ok = False
+                    result["details"].extend(f"{label}: {d}" for d in detail)
+                    result["cases"].append({"route": route, "status": "FAIL", "details": detail})
+                    continue
                 manifest_name = next(
                     (n for n in names if n.endswith("batch-manifest.json")), None
                 )
                 if not manifest_name:
-                    result["details"].append(
-                        f"FAIL: batch-manifest.json missing from ZIP: {names}"
-                    )
-                    return result
+                    detail.append(f"FAIL: batch-manifest.json missing from ZIP: {names}")
+                    all_ok = False
+                    result["details"].extend(f"{label}: {d}" for d in detail)
+                    result["cases"].append({"route": route, "status": "FAIL", "details": detail})
+                    continue
                 manifest = _json.loads(zf.read(manifest_name).decode("utf-8"))
                 entries = manifest.get("entries", [])
                 completed = [e for e in entries if e.get("status") == "completed"]
                 if len(entries) != 2 or len(completed) != 2 or manifest.get("completedCount") != 2:
-                    result["details"].append(f"FAIL: manifest incomplete: {manifest}")
-                    return result
-                result["details"].append(
-                    f"PASS: batch ZIP holds {len(pdf_names)} independently-validated PDFs + manifest "
+                    detail.append(f"FAIL: manifest incomplete: {manifest}")
+                    all_ok = False
+                    result["details"].extend(f"{label}: {d}" for d in detail)
+                    result["cases"].append({"route": route, "status": "FAIL", "details": detail})
+                    continue
+                payload_names = [
+                    n for n in names
+                    if not n.endswith("batch-manifest.json") and not n.endswith("/")
+                ]
+                if kind == "pdf":
+                    payload_names = [n for n in payload_names if n.lower().endswith(".pdf")]
+                    outputs_ok = len(payload_names) == 2 and all(
+                        validate_pdf_output(zf.read(n))[0] for n in payload_names
+                    )
+                    kind_msg = "PDFs"
+                else:
+                    ext_map = {".jpg": "jpg", ".jpeg": "jpg", ".png": "png", ".webp": "webp"}
+                    image_names = [
+                        n for n in payload_names
+                        if Path(n).suffix.lower() in ext_map
+                    ]
+                    outputs_ok = len(image_names) == 2
+                    kind_msg = "images"
+                    if outputs_ok:
+                        for n in image_names:
+                            ok, msg = validate_image_output(
+                                zf.read(n), ext_map[Path(n).suffix.lower()]
+                            )
+                            if not ok:
+                                outputs_ok = False
+                                detail.append(f"FAIL: ZIP entry {n} invalid: {msg}")
+                                break
+                if not outputs_ok:
+                    detail.append(
+                        f"FAIL: expected 2 valid output {kind_msg} in batch ZIP, got {names}"
+                    )
+                    all_ok = False
+                    result["details"].extend(f"{label}: {d}" for d in detail)
+                    result["cases"].append({"route": route, "status": "FAIL", "details": detail})
+                    continue
+                detail.append(
+                    f"PASS: batch ZIP holds 2 independently-validated {kind_msg} + manifest "
                     f"({len(content)} bytes)"
                 )
-                result["status"] = "PASS"
-        except zipfile.BadZipFile:
-            result["details"].append("FAIL: downloaded bytes are not a valid ZIP archive")
-    except Exception as exc:
-        result["details"].append(f"FAIL: batch check error: {exc}")
+                result["cases"].append({"route": route, "status": "PASS", "details": detail})
+                result["details"].append(f"{label}: {detail[-1]}")
+        except Exception as exc:
+            detail.append(f"FAIL: batch check error: {exc}")
+            all_ok = False
+            result["details"].extend(f"{label}: {d}" for d in detail)
+            result["cases"].append({"route": route, "status": "FAIL", "details": detail})
+        finally:
+            # Return to a clean state before the next route.
+            try:
+                page.set_viewport_size({"width": 1280, "height": 800})
+            except Exception:
+                pass
+
+    result["status"] = "PASS" if all_ok else "FAIL"
     return result
 
 
@@ -2715,8 +2942,10 @@ def run_pwa_tests(page, base_url: str, context=None) -> dict:
     sw_state = page.evaluate(
         """async () => {
             if (!('serviceWorker' in navigator)) return 'unsupported';
-            const reg = await navigator.serviceWorker.ready;
-            return reg && reg.active ? 'active' : 'registered-not-active';
+            return await Promise.race([
+                navigator.serviceWorker.ready.then((reg) => (reg && reg.active ? 'active' : 'registered-not-active')),
+                new Promise((resolve) => setTimeout(() => resolve('not-registered'), 8000)),
+            ]);
         }"""
     )
     if sw_state == "active":
@@ -2929,7 +3158,7 @@ def main() -> int:
                 if not ok:
                     _record_hard(summary, hard_failures, f"{path} did not render {heading}")
 
-            print("\n[5/9] Route Verification (39 tools, HTTP + render)")
+            print("\n[5/9] Route Verification (45 tools, HTTP + render)")
             print("-" * 70)
             verified_routes = 0
             for route, *_rest in ALL_TOOL_ROUTES:
@@ -2959,7 +3188,7 @@ def main() -> int:
                     if route in ("/pdf-to-pdfa", "/fill-pdf-forms", "/flatten-pdf", "/pdf-form-creator"):
                         pass
             else:
-                print("\n[6/9] Functional Tool Testing (39 tools)")
+                print("\n[6/9] Functional Tool Testing (45 tools)")
                 print("-" * 70)
                 only_tools = {
                     t.strip() for t in os.environ.get("KAGOJKIT_ONLY_TOOLS", "").split(",") if t.strip()
@@ -3019,7 +3248,7 @@ def main() -> int:
             if not privacy_results["passed"]:
                 _record_hard(summary, hard_failures, "privacy processing-window failures")
 
-            mobile_results = run_mobile_accessibility_tests(page, BASE_URL)
+            mobile_results = run_mobile_accessibility_tests(page, BASE_URL, fixtures)
             all_results["mobile_accessibility"] = mobile_results
             summary["mobile_passed"] = mobile_results["passed"]
             summary["mobile_failed"] = mobile_results["failed"]

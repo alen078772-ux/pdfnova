@@ -10,7 +10,7 @@
 
 ---
 
-## Authoritative Current KagojKit Tool Inventory (39 Tools)
+## Authoritative Current KagojKit Tool Inventory (45 Tools)
 
 | # | Tool ID | Tool Name | Category | Route | Popular |
 |---|---------|-----------|----------|-------|---------|
@@ -53,8 +53,14 @@
 | 26 | passport-photo-sheet | Passport Photo Sheet | smart | /passport-photo-sheet | ❌ |
 | 27 | exam-photo-maker | Exam Photo Maker | smart | /exam-photo-maker | ✅ |
 | 28 | webp-heic-converter | WebP / HEIC Converter | image | /webp-heic-converter | ✅ |
+| 29 | compress-image | Compress Image | image | /compress-image | ❌ |
+| 30 | crop-image | Crop Image | image | /crop-image | ✅ |
+| 31 | rotate-image | Rotate / Flip Image | image | /rotate-image | ❌ |
+| 32 | remove-image-metadata | Remove Image Metadata | image | /remove-image-metadata | ❌ |
+| 33 | watermark-image | Watermark Image | image | /watermark-image | ❌ |
+| 34 | change-image-dpi | Change Image DPI | image | /change-image-dpi | ❌ |
 
-**Category breakdown:** PDF: 31, Image: 3, Smart: 5 = 39 total
+**Category breakdown:** PDF: 31, Image: 9, Smart: 5 = 45 total. (Rows 1–28 retain the historical inventory; the six G.61 image tools are listed after them as rows 29–34 for readability.)
 
 ---
 
@@ -153,21 +159,21 @@
 
 | Feature | iLovePDF | smallpdf | KagojKit |
 |---------|----------|----------|----------|
-| Compress Image | ✅ (iLoveIMG) | ❌ (separate site) | ✅ (resize-image-kb) |
+| Compress Image | ✅ (iLoveIMG) | ❌ (separate site) | ✅ (compress-image, resize-image-kb) |
 | Resize Image | ✅ (iLoveIMG) | ❌ | ✅ (resize-image-kb) |
-| Crop Image | ✅ (iLoveIMG) | ❌ | ❌ (crop-pdf only for PDF) |
-| Rotate Image | ✅ (iLoveIMG) | ❌ | ❌ (rotate-pdf only for PDF) |
-| Flip Image | ❌ | ❌ | ❌ |
+| Crop Image | ✅ (iLoveIMG) | ❌ | ✅ (crop-image, aspect presets + batch) |
+| Rotate Image | ✅ (iLoveIMG) | ❌ | ✅ (rotate-image) |
+| Flip Image | ❌ | ❌ | ✅ (rotate-image) |
 | Image format conversion | ✅ (iLoveIMG) | ✅ (image-converter) | ✅ (image-converter) |
-| Bulk image conversion | ❌ | ❌ | ❌ |
-| Watermark Image | ❌ | ❌ | ❌ |
-| Remove Image Metadata | ❌ | ❌ | ❌ |
-| Image DPI adjustment | ❌ | ❌ | ❌ |
+| Bulk image conversion | ❌ | ❌ | ✅ (image-converter; batch queue on six G.61 image tools) |
+| Watermark Image | ❌ | ❌ | ✅ (watermark-image, text or logo) |
+| Remove Image Metadata | ❌ | ❌ | ✅ (remove-image-metadata; JPEG/PNG/WebP) |
+| Image DPI adjustment | ❌ | ❌ | ✅ (change-image-dpi; JPEG/PNG/WebP metadata + optional resampling) |
 | Image to Base64 | ❌ | ❌ | ❌ |
 | Base64 to Image | ❌ | ❌ | ❌ |
 | Image collage | ❌ | ❌ | ❌ |
-| Background removal | ❌ (AI) | ❌ | ❌ |
-| Image enhancement | ❌ (AI) | ❌ | ❌ |
+| Background removal | ✅ (AI) | ❌ | ❌ (declined: not privacy-first client-side) |
+| Image enhancement | ✅ (AI) | ❌ | ❌ |
 
 ### F. India-Specific Document Utilities
 
@@ -188,13 +194,13 @@
 
 | Feature | iLovePDF | smallpdf | KagojKit |
 |---------|----------|----------|----------|
-| Batch processing | ❌ (Premium) | ❌ (limited) | ❌ |
-| ZIP downloads | ✅ (organize PDF) | ✅ | ✅ (organize-pdf) |
-| Multi-file queues | ❌ | ❌ | ❌ |
+| Batch processing | ❌ (Premium) | ❌ (limited) | ✅ (shared Batch Queue with per-file status, concurrency limit, retry, individual download; available on rotate-pdf and the six G.61 image tools) |
+| ZIP downloads | ✅ (organize PDF) | ✅ | ✅ (organize-pdf, rotate-pdf, six G.61 image tools) |
+| Multi-file queues | ❌ | ❌ | ✅ (eligible batch workspaces; up to 25 files per queue) |
 | Drag-and-drop | ✅ | ✅ | ❌ (partial) |
 | Mobile responsiveness | ✅ | ✅ | ✅ (PWA) |
 | Offline PWA | ✅ (Desktop app) | ✅ (Mobile app) | ✅ (service worker) |
-| Dark mode | ❌ | ❌ | ❌ |
+| Dark mode | ❌ | ❌ | ✅ (theme toggle with persistence) |
 | Keyboard accessibility | ✅ | ✅ | ❌ (partial) |
 | Document Studio integration | ❌ | ❌ | ✅ (integrated) |
 | Search and tool discovery | ✅ | ✅ | ✅ |
@@ -216,9 +222,9 @@
 | **PDF Conversion** | PDF to PNG, PDF to WebP, PDF to Text, PDF to SVG | B/C (client-side possible, depends on canvas) |
 | **PDF Security** | Digital signature verification, Metadata removal, PDF sanitization, Embedded attachment removal | D (technically constrained client-side) |
 | **PDF Optimization** | Smart compression presets, Image optimization, Font optimization, Duplicate resource removal | B (possible with existing libraries) |
-| **Image Tools** | Crop Image, Rotate/Flip Image, Remove Image Metadata, Watermark Image, DPI adjustment, Bulk conversion, Background removal, Image enhancement | B/C (canvas/WASM dependent) |
+| **Image Tools** | Image-to-Base64/Base64-to-Image, image collage, background removal, image enhancement | B/C/D (background removal/enhancement declined for privacy-first client-side scope) |
 | **India-Specific** | Custom exam upload profiles, Print-ready layouts, Additional passport/photo utilities | B (context-specific) |
-| **Platform** | Dark mode, Multilingual interface, Keyboard accessibility enhancements, Batch processing | B/C (UI/i18n dependent) |
+| **Platform** | Multilingual interface, deeper keyboard/accessibility enhancements, batch queue on remaining tools | B/C (UI/i18n dependent) |
 
 ---
 
@@ -235,30 +241,37 @@
 
 ## Competitive Parity Assessment
 
-**KagojKit currently has parity with iLovePDF/smallpdf for 22/39 tools (56%) at basic functional level.**
+**KagojKit currently has 45 tools; the six G.61 advanced image tools cover crop, rotate/flip, watermark, metadata removal, compression, and DPI adjustment with batch/ZIP support.**
 
-**KagojKit leads on:** 100% client-side processing, privacy preservation, deployment protection, no document transmission, open-source transparency.
+**KagojKit leads on:** 100% client-side processing, privacy preservation, deployment protection, no document transmission, open-source transparency, and client-side batch/ZIP workflows on the six G.61 image tools.
 
-**Competitors lead on:** AI features (summarizer, translator), desktop offline apps, broader mobile app ecosystems, wider format support (PNG, WebP, EPUB), batch processing, dark mode, multilingual interfaces, deeper editing annotations.
+**Competitors lead on:** AI features (summarizer, translator), desktop offline apps, broader mobile app ecosystems, wider format support (EPUB, SVG, TIFF), multilingual interfaces, and deeper editing annotations.
 
 **Unique KagojKit differentiators:** 
 - 100% client-side (no document transmission)
 - Privacy-first by design
 - No recurring monitoring or data collection
 - GPL-permissive open architecture
-- 39 standalone tools in single codebase
+- 45 standalone tools in single codebase
+- Batch queue + ZIP export on G.61 image tools and rotate-pdf
+
+### G.61 Advanced Image Tool Notes and Limitations
+
+- **Compress Image**: quality/preset and target-size modes; target size is best-effort and the UI reports when the target is not reached. Canvas re-encoding is lossy for JPEG/WebP and may drop color profiles/EXIF metadata.
+- **Crop Image**: percent-based crop controls, aspect presets, optional output resize; batch mode applies an aspect preset per decoded file and custom percentages to every file. Output is re-encoded via canvas.
+- **Rotate / Flip Image**: 90°/180°/270° rotation plus horizontal/vertical flip; EXIF orientation is normalized by canvas decoding and metadata is not preserved.
+- **Remove Image Metadata**: re-encodes pixels via canvas, which removes EXIF/XMP/IPTC and PNG text chunks but is not a byte-preserving lossless strip; output quality depends on format. GPS values are never logged.
+- **Watermark Image**: text or logo overlay with placement, opacity, rotation, tiling and margin; batch applies the same watermark options to each file.
+- **Change Image DPI**: patches JFIF/EXIF/pHYs/WebP metadata (keeps JFIF and EXIF resolution in sync when both exist) and optionally resamples pixels. Print applications may ignore WebP resolution metadata; PNG uses pHYs (meters) so DPI is rounded; canvas re-encoding may drop color profiles.
 
 ---
 
 ## Quick-Win Feature Candidates (G.59 Task 8)
 
-**Preferred candidates (from task specification):**
+**G.60 completed** insert blank pages, duplicate pages, reverse/mix/N-up/normalize inside Organize PDF.
+**G.61 completed** six standalone advanced image tools (Compress, Crop, Rotate/Flip, Remove Metadata, Watermark, Change DPI) with batch/ZIP support.
 
-1. **Insert Blank PDF Pages** - Reuses Organize PDF infrastructure; low compatibility risk; clear user value
-2. **Duplicate PDF Pages** - Same infrastructure as insert; natural extension of organize-pdf
-3. **Reverse PDF Page Order** - Same infrastructure; simple logic reversal
-4. **Remove Image Metadata** - Client-side EXIF parsing; low compatibility risk; privacy value
-5. **PDF to PNG** - Canvas-based rasterization; moderate engineering; high user value
+**Remaining candidates:** PDF to PNG, PDF to WebP, PDF to Text, additional PDF editing annotations, custom India-specific upload profiles.
 
 **Preferred candidates (reusing existing workspaces, NOT creating new routes):**
 
