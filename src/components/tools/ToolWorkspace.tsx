@@ -382,6 +382,38 @@ const PdfToPdfaWorkspace = dynamic(
   { loading: () => <WorkspaceLoadingSkeleton /> }
 );
 
+const PdfToPngWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/PdfConversionWorkspaces").then(
+      (m) => m.PdfToPngWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const PdfToWebpWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/PdfConversionWorkspaces").then(
+      (m) => m.PdfToWebpWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const PdfToTextWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/PdfConversionWorkspaces").then(
+      (m) => m.PdfToTextWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
+const PdfToSvgWorkspace = dynamic(
+  () =>
+    import("@/components/tools/workspaces/PdfConversionWorkspaces").then(
+      (m) => m.PdfToSvgWorkspace
+    ),
+  { loading: () => <WorkspaceLoadingSkeleton /> }
+);
+
 export interface ToolWorkspaceProps {
   readonly toolId: string;
   readonly toolName: string;
@@ -653,6 +685,34 @@ export function ToolWorkspace({
       case "pdf-to-pdfa":
         return (
           <PdfToPdfaWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
+        );
+      case "pdf-to-png":
+        return (
+          <PdfToPngWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
+        );
+      case "pdf-to-webp":
+        return (
+          <PdfToWebpWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
+        );
+      case "pdf-to-text":
+        return (
+          <PdfToTextWorkspace
+            toolName={toolName}
+            uploadConfig={uploadConfig}
+          />
+        );
+      case "pdf-to-svg":
+        return (
+          <PdfToSvgWorkspace
             toolName={toolName}
             uploadConfig={uploadConfig}
           />

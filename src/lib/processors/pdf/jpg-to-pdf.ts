@@ -5,6 +5,7 @@ import {
   readFileAsBytes,
 } from "@/lib/processors/shared/files";
 import { savePdfBlob } from "@/lib/processors/shared/pdf";
+import { decodeImageFile, canvasToBlob, disposeCanvas } from "@/lib/processors/shared/canvas";
 import type { ProcessingResult } from "@/types/file-tool";
 
 export type JpgToPdfPageSize = "a4" | "letter" | "fit";
@@ -16,9 +17,10 @@ export interface JpgToPdfOptions {
   readonly marginPt?: number;
 }
 
-export interface JpgByteSource {
+export interface ImageByteSource {
   readonly name: string;
   readonly bytes: Uint8Array;
+  readonly file?: File;
 }
 
 const PAGE_DIMENSIONS: Record<"a4" | "letter", { width: number; height: number }> =
@@ -28,14 +30,14 @@ const PAGE_DIMENSIONS: Record<"a4" | "letter", { width: number; height: number }
   };
 
 /**
- * Convert one or more JPG/JPEG byte buffers into a single PDF document, preserving aspect ratio.
+ * Convert one or more images into a single PDF document, preserving aspect ratio.
  */
-export async function jpgBytesToPdf(
-  sources: readonly JpgByteSource[],
+export async function imagesToPdf(
+  sources: readonly ImageByteSource[],
   options: JpgToPdfOptions
 ): Promise<ProcessingResult> {
   if (sources.length === 0) {
-    throw new ProcessingError("Select at least one JPG image to convert.");
+    throw new ProcessingError("Select at least one image to convert.");
   }
 
   const margin = Math.max(0, options.marginPt ?? 24);
@@ -43,12 +45,55 @@ export async function jpgBytesToPdf(
 
   for (const source of sources) {
     let embeddedImage;
+    
     try {
-      embeddedImage = await doc.embedJpg(source.bytes);
+      const isPng = source.name.toLowerCase().endsWith(".png");
+      const isJpg = source.name.toLowerCase().endsWith(".jpg") || source.name.toLowerCase().endsWith(".jpeg");
+      
+      if (isJpg) {
+        try {
+          embeddedImage = await doc.embedJpg(source.bytes);
+        } catch {
+          // Fallback
+        }
+      } else if (isPng) {
+        try {
+          embeddedImage = await doc.embedPng(source.bytes);
+        } catch {
+          // Fallback
+        }
+      }
+
+      if (!embeddedImage) {
+        const file = source.file ?? new File([source.bytes], source.name);
+        const decoded = await decodeImageFile(file);
+        
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = decoded.width;
+          canvas.height = decoded.height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) throw new Error("Canvas context failed");
+          
+          ctx.drawImage(decoded.source, 0, 0);
+          
+          const pngBlob = await canvasToBlob(canvas, "image/png");
+          const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
+          embeddedImage = await doc.embedPng(pngBytes);
+          
+          disposeCanvas(canvas);
+        } finally {
+          decoded.release();
+        }
+      }
     } catch {
       throw new ProcessingError(
-        `"${source.name}" could not be embedded as a valid JPG/JPEG image.`
+        `"${source.name}" could not be processed as a valid image for PDF conversion.`
       );
+    }
+
+    if (!embeddedImage) {
+       throw new ProcessingError(`Failed to embed image "${source.name}" in PDF.`);
     }
 
     const imgWidth = embeddedImage.width;
@@ -65,7 +110,7 @@ export async function jpgBytesToPdf(
       continue;
     }
 
-    const base = PAGE_DIMENSIONS[options.pageSize];
+    const base = PAGE_DIMENSIONS[options.pageSize as "a4" | "letter"];
     const isLandscape =
       options.orientation === "landscape" ||
       (options.orientation === "auto" && imgWidth > imgHeight);
@@ -101,22 +146,31 @@ export async function jpgBytesToPdf(
 }
 
 /**
- * Convert multiple browser JPG/JPEG File objects into a single PDF document.
+ * Backward-compatible alias for imagesToPdf.
+ */
+export async function jpgBytesToPdf(
+  sources: readonly { readonly name: string; readonly bytes: Uint8Array; readonly file?: File }[],
+  options: JpgToPdfOptions
+): Promise<ProcessingResult> {
+  return imagesToPdf(sources as ImageByteSource[], options);
+}
+
+/**
+ * Convert multiple browser image File objects into a single PDF document.
  */
 export async function jpgFilesToPdf(
   files: readonly File[],
   options: JpgToPdfOptions
 ): Promise<ProcessingResult> {
   if (files.length === 0) {
-    throw new ProcessingError("Select at least one JPG image to convert.");
+    throw new ProcessingError("Select at least one image to convert.");
   }
 
-  const sources: JpgByteSource[] = [];
+  const sources: ImageByteSource[] = [];
   for (const file of files) {
     const bytes = await readFileAsBytes(file);
-    sources.push({ name: file.name, bytes });
+    sources.push({ name: file.name, bytes, file });
   }
 
-  return jpgBytesToPdf(sources, options);
+  return imagesToPdf(sources, options);
 }
-

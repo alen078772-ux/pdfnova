@@ -33,6 +33,7 @@ RETRY_DELAY = float(os.environ.get("KAGOJKIT_RETRY_DELAY", "1.0"))
 ALL_TOOL_ROUTES = [
     "/", "/merge-pdf", "/split-pdf", "/extract-pdf-pages", "/rotate-pdf",
     "/delete-pdf-pages", "/organize-pdf", "/pdf-metadata-editor", "/pdf-to-jpg",
+    "/pdf-to-png", "/pdf-to-webp", "/pdf-to-text", "/pdf-to-svg",
     "/jpg-to-pdf", "/protect-pdf", "/unlock-pdf", "/watermark-pdf", "/page-numbers",
     "/crop-pdf", "/sign-pdf", "/edit-pdf", "/redact-pdf", "/fill-pdf-forms",
     "/flatten-pdf", "/pdf-form-creator", "/compare-pdf", "/repair-pdf", "/html-to-pdf",

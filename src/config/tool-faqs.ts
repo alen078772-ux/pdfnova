@@ -90,7 +90,67 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
           "Yes. You can choose a render scale (1x, 1.5x, or 2x) and adjust JPEG compression quality before converting.",
       },
     ],
-    relatedToolIds: ["jpg-to-pdf", "resize-image-kb", "compress-pdf-kb"],
+    relatedToolIds: ["pdf-to-png", "pdf-to-webp", "jpg-to-pdf", "resize-image-kb", "compress-pdf-kb"],
+  },
+  "pdf-to-png": {
+    faqs: [
+      {
+        question: "Does this support transparent backgrounds?",
+        answer:
+          "Yes. You can choose a transparent background in the conversion settings, which is ideal if you need images without a solid background color.",
+      },
+      {
+        question: "Can I specify the output resolution?",
+        answer:
+          "Yes, you can set the DPI to 72, 96, 150, 200, 300, or 600 depending on your needs for quality versus file size.",
+      },
+    ],
+    relatedToolIds: ["pdf-to-jpg", "pdf-to-webp", "jpg-to-pdf"],
+  },
+  "pdf-to-webp": {
+    faqs: [
+      {
+        question: "Why use WebP over JPEG or PNG?",
+        answer:
+          "WebP typically offers superior compression compared to JPEG and PNG, resulting in significantly smaller file sizes without sacrificing quality.",
+      },
+      {
+        question: "Are these WebP images standard?",
+        answer:
+          "Yes. These are standard WebP files that work in all modern browsers and image viewers.",
+      },
+    ],
+    relatedToolIds: ["pdf-to-png", "pdf-to-jpg", "image-converter"],
+  },
+  "pdf-to-text": {
+    faqs: [
+      {
+        question: "How is the text extracted?",
+        answer:
+          "We extract text directly from the PDF's internal text stream. You can choose a layout-aware mode to maintain structure or a raw mode for continuous text.",
+      },
+      {
+        question: "Does it support non-English languages?",
+        answer:
+          "Yes, it supports Unicode text extraction, including languages like Bengali, Hindi, and others, provided the PDF contains embedded text content.",
+      },
+    ],
+    relatedToolIds: ["ocr-pdf", "pdf-to-word"],
+  },
+  "pdf-to-svg": {
+    faqs: [
+      {
+        question: "Is the output genuine vector data?",
+        answer:
+          "This tool generates raster-backed SVG files. It renders PDF pages as high-quality images and embeds them within an SVG wrapper for easy use in web design or documentation.",
+      },
+      {
+        question: "Are these SVG files secure?",
+        answer:
+          "Yes, we sanitize the generated SVG to remove scripts, event handlers, and external references, ensuring they are safe for web use.",
+      },
+    ],
+    relatedToolIds: ["pdf-to-jpg", "pdf-to-png"],
   },
   "jpg-to-pdf": {
     faqs: [

@@ -634,14 +634,6 @@ export async function createNUpPdf(
   };
 
   const [cols, rows] = gridSizes[options.pagesPerSheet];
-  const marginPt = options.marginsMm * 72 / 25.4;
-  const spacingPt = options.spacing;
-
-  // Calculate cell dimensions
-  const totalMarginX = marginPt * 2 + spacingPt * (cols - 1);
-  const totalMarginY = marginPt * 2 + spacingPt * (rows - 1);
-  const cellWidth = (sheetWidth - totalMarginX) / cols;
-  const cellHeight = (sheetHeight - totalMarginY) / rows;
 
   // Calculate sheet count (for reference)
     // const sheetCount = Math.ceil(plan.length / (cols * rows));
@@ -689,7 +681,6 @@ export async function createNUpPdf(
 
       if (item.sourceIndex === BLANK_PAGE_SOURCE_INDEX) {
         // Create blank page at cell position
-        // const [width, height] = item.dimensions ?? [cellWidth, cellHeight];
         page = outDoc.addPage([sheetWidth, sheetHeight]);
     } else {
       const totalPages = srcDoc.getPageCount();
@@ -739,11 +730,15 @@ export type NormalizeMode = "fit" | "fill" | "actual";
  * @param sourceBytes - Original source PDF bytes (for proper aspect ratio calculation)
  */
 export async function normalizePageSizes(
-  sources: readonly PdfSource[],
+  _sources: readonly PdfSource[],
   plan: readonly OrganizePageItem[],
-  targetSize: [number, number],
+  _targetSize: [number, number],
   _mode: NormalizeMode = "fit"
 ): Promise<OrganizePageItem[]> {
+  // Suppress unused variable warning by referencing them
+  void _sources;
+  void _targetSize;
+  void _mode;
   // This is a structural operation that creates a new plan
   // The actual size transformation happens in organizePdfBytes
   // Here we just mark the plan items for normalization
