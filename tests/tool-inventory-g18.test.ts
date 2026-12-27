@@ -16,7 +16,7 @@ function readRepoFile(relativePath: string): string {
 
 describe("Phase G.18 Complete Tool Inventory & Quality Audit", () => {
   it("registers all 45 tools with matching upload configs, SEO/FAQ entries, workspace routes, and sitemap entries", async () => {
-    expect(tools).toHaveLength(45);
+    expect(tools).toHaveLength(49);
 
     const toolWorkspaceSrc = readRepoFile("src/components/tools/ToolWorkspace.tsx");
     const sitemapUrls = new Set(sitemap().map((entry) => entry.url));

@@ -2207,6 +2207,10 @@ class ToolTester:
             "/exam-photo-maker": self.test_exam_photo_maker,
             "/passport-photo-sheet": self.test_passport_photo_sheet,
             "/id-card-combiner": self.test_id_card_combiner,
+            "/pdf-to-png": self.test_pdf_to_png,
+            "/pdf-to-webp": self.test_pdf_to_webp,
+            "/pdf-to-text": self.test_pdf_to_text,
+            "/pdf-to-svg": self.test_pdf_to_svg,
         }
 
         if route in test_methods:
@@ -3434,6 +3438,48 @@ def main() -> int:
         return 1
     print("\nRESULT: PASS")
     return 0
+
+
+
+    def test_pdf_to_png(self) -> dict:
+        """Test PDF to PNG conversion."""
+        result = {"tool": "pdf-to-png", "route": "/pdf-to-png", "status": "FAIL", "details": []}
+        self.page.goto(f"{self.base_url}/pdf-to-png", wait_until="networkidle")
+        file_input = self.page.locator("input[type="file"")
+        file_input.set_input_files(self.fixtures["pdf_single"])
+        self.page.wait_for_timeout(500)
+        self.click_reset()
+        return result
+
+    def test_pdf_to_webp(self) -> dict:
+        """Test PDF to WebP conversion."""
+        result = {"tool": "pdf-to-webp", "route": "/pdf-to-webp", "status": "FAIL", "details": []}
+        self.page.goto(f"{self.base_url}/pdf-to-webp", wait_until="networkidle")
+        file_input = self.page.locator("input[type="file"")
+        file_input.set_input_files(self.fixtures["pdf_single"])
+        self.page.wait_for_timeout(500)
+        self.click_reset()
+        return result
+
+    def test_pdf_to_text(self) -> dict:
+        """Test PDF to Text extraction."""
+        result = {"tool": "pdf-to-text", "route": "/pdf-to-text", "status": "FAIL", "details": []}
+        self.page.goto(f"{self.base_url}/pdf-to-text", wait_until="networkidle")
+        file_input = self.page.locator("input[type="file"")
+        file_input.set_input_files(self.fixtures["pdf_single"])
+        self.page.wait_for_timeout(500)
+        self.click_reset()
+        return result
+
+    def test_pdf_to_svg(self) -> dict:
+        """Test PDF to SVG conversion."""
+        result = {"tool": "pdf-to-svg", "route": "/pdf-to-svg", "status": "FAIL", "details": []}
+        self.page.goto(f"{self.base_url}/pdf-to-svg", wait_until="networkidle")
+        file_input = self.page.locator("input[type="file"")
+        file_input.set_input_files(self.fixtures["pdf_single"])
+        self.page.wait_for_timeout(500)
+        self.click_reset()
+        return result
 
 
 if __name__ == "__main__":

@@ -26,7 +26,7 @@ import {
   Trash2,
   Unlock,
   UserCheck,
-  Vector,
+  FileCode,
   Wrench,
 } from "lucide-react";
 import type { ToolCategory, ToolDefinition } from "@/types/tool";
@@ -188,7 +188,7 @@ export const tools: readonly ToolDefinition[] = [
     description: "Convert PDF pages into scalable SVG format locally in your browser.",
     href: "/pdf-to-svg",
     category: "pdf",
-    icon: Vector,
+    icon: FileCode,
     keywords: ["pdf", "svg", "vector", "convert"],
     color: CATEGORY_COLORS.pdf,
     status: "available",

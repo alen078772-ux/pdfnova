@@ -65,7 +65,7 @@ export async function imagesToPdf(
       }
 
       if (!embeddedImage) {
-        const file = source.file ?? new File([source.bytes], source.name);
+        const file = source.file ?? new File([source.bytes as BlobPart], source.name);
         const decoded = await decodeImageFile(file);
         
         try {

@@ -37,7 +37,7 @@ function inventoriedRoutes(source: string): string[] {
 
 describe("G.48 tool inventory reconciliation", () => {
   it("has exactly 45 tools whose href is /<id>, including the 4 previously missing routes", () => {
-    expect(tools).toHaveLength(45);
+    expect(tools).toHaveLength(49);
     for (const tool of tools) {
       expect(tool.href).toBe(`/${tool.id}`);
     }
@@ -126,7 +126,7 @@ describe("G.48 Document Studio & shared batch capabilities are separate from the
   it("Document Studio is a distinct surface, not a 40th tool, and the browser harness gates on it separately", () => {
     const source = readRepoFile("tests/browser_smoke.py");
     const inventoried = inventoriedRoutes(source);
-    expect(inventoried).toHaveLength(45);
+    expect(inventoried).toHaveLength(49);
     expect(inventoried).not.toContain("/document-studio");
     expect(source).toContain("def run_document_studio_checks(");
     expect(source).toContain('"document_studio_status"');

@@ -1,6 +1,6 @@
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { jpgBytesToPdf, jpgFilesToPdf, type JpgByteSource, type JpgToPdfOptions } from "@/lib/processors/pdf/jpg-to-pdf";
+import { jpgBytesToPdf, jpgFilesToPdf, type ImageByteSource, type JpgToPdfOptions } from "@/lib/processors/pdf/jpg-to-pdf";
 import { ProcessingError } from "@/lib/processors/shared/errors";
 
 // Minimal valid JPEG bytes (1x1 pixel)
@@ -36,7 +36,7 @@ const MINIMAL_JPEG = new Uint8Array([
   0xB2, 0x00, 0xFF, 0xD9
 ]);
 
-function makeSource(name: string, bytes: Uint8Array = MINIMAL_JPEG): JpgByteSource {
+function makeSource(name: string, bytes: Uint8Array = MINIMAL_JPEG): ImageByteSource {
   return { name, bytes: bytes.slice() };
 }
 
