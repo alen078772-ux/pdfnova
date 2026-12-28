@@ -2,6 +2,11 @@
 
 import { useState } from "react";
 import { ActiveToolShell } from "@/components/tools/ActiveToolShell";
+import {
+  BatchModeSwitch,
+  BatchQueueWorkspace,
+  type WorkspaceProcessMode,
+} from "@/components/tools/BatchQueueWorkspace";
 import { pdfFileToPng } from "@/lib/processors/pdf/pdf-to-png";
 import { pdfFileToWebp, type WebpQualityPreset } from "@/lib/processors/pdf/pdf-to-webp";
 import { pdfFileToText } from "@/lib/processors/pdf/pdf-to-text";
@@ -14,6 +19,7 @@ export interface PdfConversionWorkspaceProps {
 }
 
 export function PdfToPngWorkspace({ toolName, uploadConfig }: PdfConversionWorkspaceProps) {
+  const [workMode, setWorkMode] = useState<WorkspaceProcessMode>("single");
   const [dpi, setDpi] = useState<number>(150);
   const [quality] = useState<number>(0.92);
   const [background, setBackground] = useState<"transparent" | "white" | "custom">("white");
@@ -21,114 +27,145 @@ export function PdfToPngWorkspace({ toolName, uploadConfig }: PdfConversionWorks
   const [pageSelectionMode, setPageSelectionMode] = useState<"all" | "range">("all");
   const [pageRange, setPageRange] = useState<string>("");
 
-  return (
-    <ActiveToolShell
-      toolName={toolName}
-      uploadConfig={uploadConfig}
-      actionLabel="Convert to PNG"
-      onProcess={(files) =>
-        pdfFileToPng(files[0], {
-          dpi,
-          quality,
-          background,
-          customBackgroundColor,
-          pageSelectionMode,
-          pageRange,
-        })
-      }
-      renderControls={({ isProcessing }) => (
-        <div className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label htmlFor="pdf-png-dpi" className="text-sm font-medium text-foreground">
-              Resolution (DPI)
-            </label>
-            <select
-              id="pdf-png-dpi"
-              value={dpi}
-              disabled={isProcessing}
-              onChange={(e) => setDpi(Number(e.target.value))}
-              className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value={72}>72 DPI (Draft)</option>
-              <option value={96}>96 DPI (Standard)</option>
-              <option value={150}>150 DPI (Balanced)</option>
-              <option value={200}>200 DPI (High)</option>
-              <option value={300}>300 DPI (Print Quality)</option>
-              <option value={600}>600 DPI (Ultra)</option>
-            </select>
-          </div>
+  const renderControls = (isProcessing: boolean) => (
+    <div className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-2">
+      <div className="space-y-1.5">
+        <label htmlFor="pdf-png-dpi" className="text-sm font-medium text-foreground">
+          Resolution (DPI)
+        </label>
+        <select
+          id="pdf-png-dpi"
+          value={dpi}
+          disabled={isProcessing}
+          onChange={(e) => setDpi(Number(e.target.value))}
+          className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <option value={72}>72 DPI (Draft)</option>
+          <option value={96}>96 DPI (Standard)</option>
+          <option value={150}>150 DPI (Balanced)</option>
+          <option value={200}>200 DPI (High)</option>
+          <option value={300}>300 DPI (Print Quality)</option>
+          <option value={600}>600 DPI (Ultra)</option>
+        </select>
+      </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="pdf-png-bg" className="text-sm font-medium text-foreground">
-              Background
-            </label>
-            <select
-              id="pdf-png-bg"
-              value={background}
-              disabled={isProcessing}
-              onChange={(e) => setBackground(e.target.value as "transparent" | "white" | "custom")}
-              className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="white">White</option>
-              <option value="transparent">Transparent</option>
-              <option value="custom">Custom Color</option>
-            </select>
-          </div>
+      <div className="space-y-1.5">
+        <label htmlFor="pdf-png-bg" className="text-sm font-medium text-foreground">
+          Background
+        </label>
+        <select
+          id="pdf-png-bg"
+          value={background}
+          disabled={isProcessing}
+          onChange={(e) => setBackground(e.target.value as "transparent" | "white" | "custom")}
+          className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <option value="white">White</option>
+          <option value="transparent">Transparent</option>
+          <option value="custom">Custom Color</option>
+        </select>
+      </div>
 
-          {background === "custom" && (
-            <div className="space-y-1.5">
-              <label htmlFor="pdf-png-custom-bg" className="text-sm font-medium text-foreground">
-                Background Hex Color
-              </label>
-              <input
-                id="pdf-png-custom-bg"
-                type="text"
-                value={customBackgroundColor}
-                disabled={isProcessing}
-                onChange={(e) => setCustomBackgroundColor(e.target.value)}
-                placeholder="#ffffff"
-                className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <label htmlFor="pdf-png-pages" className="text-sm font-medium text-foreground">
-              Pages to Convert
-            </label>
-            <select
-              id="pdf-png-pages"
-              value={pageSelectionMode}
-              disabled={isProcessing}
-              onChange={(e) => setPageSelectionMode(e.target.value as "all" | "range")}
-              className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="all">All Pages</option>
-              <option value="range">Custom Range</option>
-            </select>
-          </div>
-
-          {pageSelectionMode === "range" && (
-            <div className="space-y-1.5 sm:col-span-2">
-              <label htmlFor="pdf-png-range" className="text-sm font-medium text-foreground">
-                Page Range
-              </label>
-              <input
-                id="pdf-png-range"
-                type="text"
-                value={pageRange}
-                disabled={isProcessing}
-                onChange={(e) => setPageRange(e.target.value)}
-                placeholder="e.g. 1-3, 5, 7-10"
-                className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-          )}
+      {background === "custom" && (
+        <div className="space-y-1.5">
+          <label htmlFor="pdf-png-custom-bg" className="text-sm font-medium text-foreground">
+            Background Hex Color
+          </label>
+          <input
+            id="pdf-png-custom-bg"
+            type="text"
+            value={customBackgroundColor}
+            disabled={isProcessing}
+            onChange={(e) => setCustomBackgroundColor(e.target.value)}
+            placeholder="#ffffff"
+            className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
         </div>
       )}
-    />
+
+      <div className="space-y-1.5">
+        <label htmlFor="pdf-png-pages" className="text-sm font-medium text-foreground">
+          Pages to Convert
+        </label>
+        <select
+          id="pdf-png-pages"
+          value={pageSelectionMode}
+          disabled={isProcessing}
+          onChange={(e) => setPageSelectionMode(e.target.value as "all" | "range")}
+          className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <option value="all">All Pages</option>
+          <option value="range">Custom Range</option>
+        </select>
+      </div>
+
+      {pageSelectionMode === "range" && (
+        <div className="space-y-1.5 sm:col-span-2">
+          <label htmlFor="pdf-png-range" className="text-sm font-medium text-foreground">
+            Page Range
+          </label>
+          <input
+            id="pdf-png-range"
+            type="text"
+            value={pageRange}
+            disabled={isProcessing}
+            onChange={(e) => setPageRange(e.target.value)}
+            placeholder="e.g. 1-3, 5, 7-10"
+            className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <BatchModeSwitch toolName={toolName} mode={workMode} onChange={setWorkMode} />
+      </div>
+
+      {workMode === "batch" ? (
+        <BatchQueueWorkspace
+          toolName={toolName}
+          zipBaseName="kagojkit-png-pages"
+          uploadConfig={uploadConfig}
+          renderOptionsPanel={renderControls}
+          processFile={async (file, { reportProgress }) => {
+            reportProgress(25);
+            const result = await pdfFileToPng(file, {
+              dpi,
+              quality,
+              background,
+              customBackgroundColor,
+              pageSelectionMode,
+              pageRange,
+            });
+            reportProgress(100);
+            return result;
+          }}
+        />
+      ) : (
+        <ActiveToolShell
+          toolName={toolName}
+          uploadConfig={uploadConfig}
+          actionLabel="Convert to PNG"
+          onProcess={(files) =>
+            pdfFileToPng(files[0], {
+              dpi,
+              quality,
+              background,
+              customBackgroundColor,
+              pageSelectionMode,
+              pageRange,
+            })
+          }
+          renderControls={({ isProcessing }) => renderControls(isProcessing)}
+        />
+      )}
+    </div>
   );
 }
+
 
 export function PdfToWebpWorkspace({ toolName, uploadConfig }: PdfConversionWorkspaceProps) {
   const [qualityPreset, setQualityPreset] = useState<WebpQualityPreset>("balanced");
