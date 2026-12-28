@@ -66,13 +66,31 @@ function generateStableItemId(): string {
 }
 
 /**
+ * Sanitize a filename before placing it in an archive: strip directory
+ * components, drive prefixes, control characters, and traversal segments.
+ */
+function sanitizeFilename(desiredFilename: string): string {
+  let name = desiredFilename
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/\\/g, "/")
+    .trim();
+  name = name.replace(/^[A-Za-z]:/, "");
+  const slashIndex = name.lastIndexOf("/");
+  if (slashIndex >= 0) {
+    name = name.slice(slashIndex + 1);
+  }
+  name = name.replace(/^\.+/, "").trim();
+  return name || "output.bin";
+}
+
+/**
  * Guarantee unique filenames (preserving extension) to prevent ZIP collisions.
  */
 export function ensureUniqueFilename(
   desiredFilename: string,
   usedNamesLower: Set<string>
 ): string {
-  const raw = desiredFilename.trim() || "output.bin";
+  const raw = sanitizeFilename(desiredFilename);
   const lastDot = raw.lastIndexOf(".");
   const rawBase = lastDot > 0 ? raw.slice(0, lastDot) : raw;
   const ext = lastDot > 0 ? raw.slice(lastDot).slice(0, 16) : "";
