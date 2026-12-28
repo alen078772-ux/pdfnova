@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(path.resolve("package.json"));
 const { chromium, webkit } = require("playwright-core");
-const { PDFDocument, StandardFonts, rgb } = require("pdf-lib");
+const { PDFDocument, StandardFonts, degrees, rgb } = require("pdf-lib");
 const JSZip = require("jszip");
 
 const PORT = Number(process.env.KAGOJKIT_G39_PORT || 3132);
@@ -33,6 +33,39 @@ const RESPONSIVE_ROUTES = [
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitForEnabled(locator, timeout = 20000) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    try {
+      if ((await locator.isVisible()) && (await locator.isEnabled())) return;
+    } catch {}
+    await sleep(100);
+  }
+  throw new Error(`Control did not become enabled within ${timeout}ms: ${locator}`);
+}
+
+
+async function waitForHydration(page, timeout = 15000) {
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('input[type="file"]') || document.querySelector('button');
+      return Boolean(
+        el &&
+          Object.keys(el).some(
+            (key) => key.startsWith("__reactProps$") || key.startsWith("__reactFiber$")
+          )
+      );
+    },
+    undefined,
+    { timeout }
+  );
+}
+
+async function clickWhenEnabled(locator) {
+  await waitForEnabled(locator);
+  await locator.click();
+}
 
 function crc32(buf) {
   let c = 0xffffffff;
@@ -93,8 +126,42 @@ async function buildFixtures() {
     return Buffer.from(await doc.save());
   };
 
+  const makePdfMulti = async ({ pages = 1, rotations = [], paddingBytes = 0 } = {}) => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    if (paddingBytes > 0) {
+      const bytes = new Uint8Array(paddingBytes);
+      let state = 0x9e3779b9;
+      for (let i = 0; i < bytes.length; i += 1) {
+        state ^= state << 13;
+        state ^= state >>> 17;
+        state ^= state << 5;
+        bytes[i] = state & 0xff;
+      }
+      doc.setSubject(Buffer.from(bytes).toString("base64"));
+    }
+    for (let i = 0; i < pages; i += 1) {
+      const page = doc.addPage([595, 842]);
+      page.drawText(`KagojKit G66.4 batch fixture page ${i + 1}`, {
+        x: 50,
+        y: 760,
+        size: 15,
+        font,
+        color: rgb(0, 0, 0),
+      });
+      if (rotations[i] !== undefined) {
+        page.setRotation(degrees(rotations[i]));
+      }
+    }
+    return Buffer.from(await doc.save());
+  };
+
   const pdfA = path.join(FIXTURES_DIR, "sample-a.pdf");
   const pdfB = path.join(FIXTURES_DIR, "sample-b.pdf");
+  const pdfRotate = path.join(FIXTURES_DIR, "rot-pages.pdf");
+  const pdfSmall = path.join(FIXTURES_DIR, "small-target.pdf");
+  const pdfPadded = path.join(FIXTURES_DIR, "padded-over-target.pdf");
+  const corruptPdf = path.join(FIXTURES_DIR, "corrupt.pdf");
   const pngA = path.join(FIXTURES_DIR, "photo-a.png");
   const pngUnicode = path.join(FIXTURES_DIR, "ছবি-এক.png");
   const corruptJpg = path.join(FIXTURES_DIR, "corrupt.jpg");
@@ -102,12 +169,27 @@ async function buildFixtures() {
 
   fs.writeFileSync(pdfA, await makePdf(["KagojKit G39 Fixture A", "Browser Compatibility Test"]));
   fs.writeFileSync(pdfB, await makePdf(["KagojKit G39 Fixture B", "Second document for merge"]));
+  fs.writeFileSync(pdfRotate, await makePdfMulti({ pages: 3, rotations: [90, 0, 270] }));
+  fs.writeFileSync(pdfSmall, await makePdfMulti({ pages: 2 }));
+  fs.writeFileSync(pdfPadded, await makePdfMulti({ pages: 2, paddingBytes: 90000 }));
+  fs.writeFileSync(corruptPdf, Buffer.from("not-a-real-pdf"));
   fs.writeFileSync(pngA, makeSolidPng(160, 120, 40, 120, 210));
   fs.writeFileSync(pngUnicode, makeSolidPng(160, 120, 210, 80, 60));
   fs.writeFileSync(corruptJpg, Buffer.from("not-a-real-jpeg"));
   fs.writeFileSync(corruptWebp, Buffer.from("not-a-real-webp"));
 
-  return { pdfA, pdfB, pngA, pngUnicode, corruptJpg, corruptWebp };
+  return {
+    pdfA,
+    pdfB,
+    pdfRotate,
+    pdfSmall,
+    pdfPadded,
+    corruptPdf,
+    pngA,
+    pngUnicode,
+    corruptJpg,
+    corruptWebp,
+  };
 }
 
 async function waitForHttp(url, timeoutMs = 30000) {
@@ -140,15 +222,27 @@ async function inspectDownload(dl) {
     const doc = await PDFDocument.load(buf, { ignoreEncryption: true });
     info.pages = doc.getPageCount();
     info.acroFields = doc.getForm().getFields().length;
+    info.rotations = doc.getPageIndices().map((i) => doc.getPage(i).getRotation().angle);
   } else if (buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04) {
     info.kind = "zip";
     const zip = await JSZip.loadAsync(buf);
     info.entries = Object.keys(zip.files);
     info.entryKinds = {};
+    info.pdfEntries = {};
     for (const name of info.entries) {
       if (zip.files[name].dir) continue;
       const data = await zip.file(name).async("nodebuffer");
       info.entryKinds[name] = kindOfBuffer(data);
+      if (info.entryKinds[name] === "pdf") {
+        const doc = await PDFDocument.load(data, { ignoreEncryption: true });
+        info.pdfEntries[name] = {
+          pages: doc.getPageCount(),
+          rotations: doc.getPageIndices().map((i) => doc.getPage(i).getRotation().angle),
+        };
+      }
+    }
+    if (info.entries.includes("batch-manifest.json")) {
+      info.manifest = JSON.parse(await zip.file("batch-manifest.json").async("string"));
     }
   } else {
     info.kind = kindOfBuffer(buf);
@@ -172,6 +266,322 @@ async function installUrlSpy(page) {
       return origRevoke(u);
     };
   });
+}
+
+async function installBatchStatusObserver(page) {
+  await page.evaluate(() => {
+    window.__kagojStatuses = [];
+    const record = () => {
+      for (const el of document.querySelectorAll('ul[aria-label="Batch file queue"] li span')) {
+        const text = (el.textContent || "").trim();
+        if (
+          ["queued", "processing", "completed", "failed", "cancelled"].includes(text) &&
+          !window.__kagojStatuses.includes(text)
+        ) {
+          window.__kagojStatuses.push(text);
+        }
+      }
+    };
+    record();
+    if (window.__kagojStatusObserver) window.__kagojStatusObserver.disconnect();
+    const observer = new MutationObserver(record);
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    window.__kagojStatusObserver = observer;
+  });
+}
+
+async function readBatchStatuses(page) {
+  return page.evaluate(() => {
+    window.__kagojStatusObserver?.disconnect();
+    return window.__kagojStatuses || [];
+  });
+}
+
+async function collectDownload(page, action, timeout = 20000) {
+  const [dl] = await Promise.all([
+    page.waitForEvent("download", { timeout }),
+    action(),
+  ]);
+  return inspectDownload(dl);
+}
+
+/**
+ * Behavioral browser coverage for G.66.4 compression and rotation batch modes.
+ * Intended to run on both Chromium and Playwright WebKit.
+ */
+async function runPdfBatchFlows(page, fixtures, baseUrl) {
+  const compressBatch = {};
+  const rotateBatch = {};
+  const compressSingle = {};
+  const rotateSingle = {};
+
+  // --- Compress PDF batch: shared custom target, partial failure, retry, ZIP, downloads ---
+  await page.goto(`${baseUrl}/compress-pdf-kb`, { waitUntil: "networkidle" });
+  await waitForHydration(page);
+  await page.getByRole("tab", { name: /Batch/i }).click();
+  await installBatchStatusObserver(page);
+  await page.locator('input[type="file"]').first().setInputFiles([
+    fixtures.pdfSmall,
+    fixtures.pdfPadded,
+    fixtures.corruptPdf,
+  ]);
+  await page.getByRole("button", { name: /Custom/i }).first().click();
+  await page.locator("#compress-custom-strategy").selectOption("structural");
+  await page.getByLabel(/Strip PDF metadata/i).uncheck();
+  await page.getByLabel(/Enforce optional target file size/i).check();
+  await page.locator("#compress-pdf-target").fill("10");
+  await clickWhenEnabled(page.getByRole("button", { name: /Start Batch/i }));
+  const compressZipBtn = page.getByRole("button", { name: /Download All as ZIP \(1\)/i });
+  await compressZipBtn.waitFor({ state: "visible", timeout: 60000 });
+  await sleep(250);
+  const compressFailedStatus = await page
+    .locator('[role="status"]')
+    .filter({ hasText: /Failed: 2/ })
+    .count();
+  const targetMissVisible = await page.getByText(/Target 10\.0 KB not reached/i).count();
+  const corruptPdfErrorVisible = await page.getByText(/valid PDF/i).count();
+  const compressStatuses = await readBatchStatuses(page);
+  const compressSingleDl = await collectDownload(page, () =>
+    page.getByRole("button", { name: /^Download .*\.pdf$/i }).first().click()
+  );
+  const compressZipDl = await collectDownload(page, () => compressZipBtn.click(), 30000);
+  const compressZipPdfs = Object.entries(compressZipDl.pdfEntries || {});
+  const compressZipOk =
+    compressZipDl.kind === "zip" &&
+    compressZipPdfs.length === 1 &&
+    compressZipPdfs[0][1].pages === 2 &&
+    (compressZipDl.entries || []).includes("batch-manifest.json") &&
+    (compressZipDl.entries || []).includes("batch-manifest.txt") &&
+    !(compressZipDl.entries || []).some((name) => /padded|corrupt/i.test(name));
+  await clickWhenEnabled(page.getByRole("button", { name: /Retry Failed/i }));
+  await compressZipBtn.waitFor({ state: "visible", timeout: 60000 });
+  await sleep(250);
+  const compressRetryFailedStatus = await page
+    .locator('[role="status"]')
+    .filter({ hasText: /Failed: 2/ })
+    .count();
+  compressBatch.ok =
+    compressFailedStatus === 1 &&
+    targetMissVisible >= 1 &&
+    corruptPdfErrorVisible >= 1 &&
+    compressSingleDl.kind === "pdf" &&
+    compressSingleDl.pages === 2 &&
+    compressZipOk &&
+    compressRetryFailedStatus === 1 &&
+    compressStatuses.includes("queued") &&
+    compressStatuses.includes("completed") &&
+    compressStatuses.includes("failed");
+  Object.assign(compressBatch, {
+    partialFailureVisible: compressFailedStatus === 1,
+    targetMissVisible,
+    corruptPdfErrorVisible,
+    statusesObserved: compressStatuses,
+    singleDownload: compressSingleDl,
+    zip: compressZipDl,
+    retryFailedVisible: compressRetryFailedStatus === 1,
+    zipOk: compressZipOk,
+  });
+
+  // --- Compress single-file preservation + honest single target-miss status ---
+  await page.goto(`${baseUrl}/compress-pdf-kb`, { waitUntil: "networkidle" });
+  await waitForHydration(page);
+  const compressSingleInputMultiple = await page
+    .locator('input[type="file"]')
+    .first()
+    .evaluate((el) => el.multiple);
+  await page.locator('input[type="file"]').first().setInputFiles(fixtures.pdfSmall);
+  await clickWhenEnabled(page.getByRole("button", { name: /^Compress PDF$/i }));
+  const compressSingleDownloadBtn = page.getByRole("button", { name: /^Download/i }).first();
+  await compressSingleDownloadBtn.waitFor({ state: "visible", timeout: 30000 });
+  const compressSingleResult = await collectDownload(page, () => compressSingleDownloadBtn.click());
+  await page.locator('input[type="file"]').first().setInputFiles(fixtures.pdfPadded);
+  await page.getByRole("button", { name: /Custom/i }).first().click();
+  await page.locator("#compress-custom-strategy").selectOption("structural");
+  await page.getByLabel(/Strip PDF metadata/i).uncheck();
+  await page.getByLabel(/Enforce optional target file size/i).check();
+  await page.locator("#compress-pdf-target").fill("10");
+  await clickWhenEnabled(page.getByRole("button", { name: /^Compress PDF$/i }));
+  await page.getByText(/Target not reached:/i).first().waitFor({ state: "visible", timeout: 30000 });
+  const compressSingleTargetMissVisible = await page.getByText(/Target not reached:/i).count();
+  compressSingle.ok =
+    compressSingleInputMultiple === false &&
+    compressSingleResult.kind === "pdf" &&
+    compressSingleResult.pages === 2 &&
+    compressSingleTargetMissVisible >= 1;
+  Object.assign(compressSingle, {
+    inputMultiple: compressSingleInputMultiple,
+    output: compressSingleResult,
+    targetMissStatusVisible: compressSingleTargetMissVisible >= 1,
+  });
+
+  // --- Rotate PDF batch: shared 90°, normalization, partial failure, retry, ZIP, downloads ---
+  await page.goto(`${baseUrl}/rotate-pdf`, { waitUntil: "networkidle" });
+  await waitForHydration(page);
+  await page.getByRole("tab", { name: /Batch/i }).click();
+  await installBatchStatusObserver(page);
+  const rotateBatchInputMultiple = await page
+    .locator('input[type="file"]')
+    .first()
+    .evaluate((el) => el.multiple);
+  await page.locator('input[type="file"]').first().setInputFiles([
+    fixtures.pdfRotate,
+    fixtures.corruptPdf,
+    fixtures.pdfB,
+  ]);
+  await clickWhenEnabled(page.getByRole("button", { name: /Start Batch/i }));
+  const rotateZipBtn = page.getByRole("button", { name: /Download All as ZIP \(2\)/i });
+  await rotateZipBtn.waitFor({ state: "visible", timeout: 60000 });
+  await sleep(250);
+  const rotateFailedStatus = await page
+    .locator('[role="status"]')
+    .filter({ hasText: /Failed: 1/ })
+    .count();
+  const rotateCorruptErrorVisible = await page.getByText(/valid PDF/i).count();
+  const rotateStatuses = await readBatchStatuses(page);
+  const rotateSingleDl = await collectDownload(page, () =>
+    page.getByRole("button", { name: "Download rot-pages-rotated-90.pdf" }).click()
+  );
+  const rotateZipDl = await collectDownload(page, () => rotateZipBtn.click(), 30000);
+  const rotatePdfEntries = rotateZipDl.pdfEntries || {};
+  const rotateZipOk =
+    rotateZipDl.kind === "zip" &&
+    Object.keys(rotatePdfEntries).length === 2 &&
+    (rotateZipDl.entries || []).includes("batch-manifest.json") &&
+    (rotateZipDl.entries || []).includes("batch-manifest.txt") &&
+    !(rotateZipDl.entries || []).some((name) => /corrupt/i.test(name)) &&
+    JSON.stringify(rotatePdfEntries["rot-pages-rotated-90.pdf"]?.rotations) === "[180,90,0]" &&
+    rotatePdfEntries["rot-pages-rotated-90.pdf"]?.pages === 3 &&
+    JSON.stringify(rotatePdfEntries["sample-b-rotated-90.pdf"]?.rotations) === "[90]" &&
+    rotatePdfEntries["sample-b-rotated-90.pdf"]?.pages === 1;
+  await clickWhenEnabled(page.getByRole("button", { name: /Retry Failed/i }));
+  await rotateZipBtn.waitFor({ state: "visible", timeout: 60000 });
+  await sleep(250);
+  const rotateRetryFailedStatus = await page
+    .locator('[role="status"]')
+    .filter({ hasText: /Failed: 1/ })
+    .count();
+  rotateBatch.firstRunOk =
+    rotateBatchInputMultiple === true &&
+    rotateFailedStatus === 1 &&
+    rotateCorruptErrorVisible >= 1 &&
+    rotateSingleDl.kind === "pdf" &&
+    rotateSingleDl.pages === 3 &&
+    JSON.stringify(rotateSingleDl.rotations) === "[180,90,0]" &&
+    rotateZipOk &&
+    rotateRetryFailedStatus === 1 &&
+    rotateStatuses.includes("queued") &&
+    rotateStatuses.includes("completed") &&
+    rotateStatuses.includes("failed");
+
+  // --- Repeat rotation execution after Clear with a different shared angle ---
+  await page.getByRole("button", { name: /^Clear$/ }).click();
+  await page.locator('input[type="file"]').first().setInputFiles([
+    fixtures.pdfB,
+    fixtures.pdfRotate,
+  ]);
+  await page.locator("#rotate-angle").selectOption("180");
+  await clickWhenEnabled(page.getByRole("button", { name: /Start Batch/i }));
+  const repeatZipBtn = page.getByRole("button", { name: /Download All as ZIP \(2\)/i });
+  await repeatZipBtn.waitFor({ state: "visible", timeout: 60000 });
+  await sleep(250);
+  const repeatZipDl = await collectDownload(page, () => repeatZipBtn.click(), 30000);
+  const repeatPdfEntries = repeatZipDl.pdfEntries || {};
+  const rotateRepeatOk =
+    repeatZipDl.kind === "zip" &&
+    JSON.stringify(repeatPdfEntries["sample-b-rotated-180.pdf"]?.rotations) === "[180]" &&
+    JSON.stringify(repeatPdfEntries["rot-pages-rotated-180.pdf"]?.rotations) === "[270,180,90]" &&
+    !(repeatZipDl.entries || []).some((name) => /corrupt/i.test(name));
+
+  // --- Selected page range validated per file; invalid empty range blocked before start ---
+  await page.getByRole("button", { name: /^Clear$/ }).click();
+  await page.locator('input[type="file"]').first().setInputFiles([
+    fixtures.pdfRotate,
+    fixtures.pdfA,
+  ]);
+  await page.locator("#rotate-scope").selectOption("selected");
+  await page.locator("#rotate-pages").fill("2-3");
+  await page.locator("#rotate-angle").selectOption("180");
+  await clickWhenEnabled(page.getByRole("button", { name: /Start Batch/i }));
+  const rangeZipBtn = page.getByRole("button", { name: /Download All as ZIP \(1\)/i });
+  await rangeZipBtn.waitFor({ state: "visible", timeout: 60000 });
+  await sleep(250);
+  const rangeFailedStatus = await page
+    .locator('[role="status"]')
+    .filter({ hasText: /Failed: 1/ })
+    .count();
+  const rangeErrorVisible = await page.getByText(/outside the document's 1 pages/i).count();
+  const rangeSingleDl = await collectDownload(page, () =>
+    page.getByRole("button", { name: "Download rot-pages-rotated-180.pdf" }).click()
+  );
+  const rangeSingleDlOk =
+    rangeSingleDl.kind === "pdf" &&
+    rangeSingleDl.pages === 3 &&
+    JSON.stringify(rangeSingleDl.rotations) === "[90,180,90]";
+
+  await page.getByRole("button", { name: /^Clear$/ }).click();
+  await page.locator('input[type="file"]').first().setInputFiles(fixtures.pdfA);
+  await page.locator("#rotate-pages").fill("");
+  await clickWhenEnabled(page.getByRole("button", { name: /Start Batch/i }));
+  const emptyRangeAlert = page
+    .locator('[role="alert"]')
+    .filter({ hasText: /Enter at least one page number/i });
+  await emptyRangeAlert.waitFor({ state: "visible", timeout: 15000 });
+  const emptyRangeBlocked = (await emptyRangeAlert.count()) === 1;
+  const noRangeZipStarted = (await page.getByRole("button", { name: /Download All as ZIP/i }).count()) === 0;
+
+  rotateBatch.ok =
+    rotateBatch.firstRunOk &&
+    rotateRepeatOk &&
+    rangeFailedStatus === 1 &&
+    rangeErrorVisible >= 1 &&
+    rangeSingleDlOk &&
+    emptyRangeBlocked &&
+    noRangeZipStarted;
+  Object.assign(rotateBatch, {
+    inputMultiple: rotateBatchInputMultiple,
+    partialFailureVisible: rotateFailedStatus === 1,
+    corruptPdfErrorVisible: rotateCorruptErrorVisible,
+    statusesObserved: rotateStatuses,
+    singleDownload: rotateSingleDl,
+    zip: rotateZipDl,
+    zipOk: rotateZipOk,
+    retryFailedVisible: rotateRetryFailedStatus === 1,
+    repeatExecutionOk: rotateRepeatOk,
+    selectedRange: {
+      failedStatusVisible: rangeFailedStatus === 1,
+      errorVisible: rangeErrorVisible >= 1,
+      singleDownload: rangeSingleDl,
+      ok: rangeSingleDlOk,
+    },
+    invalidSelection: {
+      alertVisible: emptyRangeBlocked,
+      noOutputStarted: noRangeZipStarted,
+    },
+  });
+
+  // --- Rotate single-file preservation ---
+  await page.goto(`${baseUrl}/rotate-pdf`, { waitUntil: "networkidle" });
+  await waitForHydration(page);
+  const rotateSingleInputMultiple = await page
+    .locator('input[type="file"]')
+    .first()
+    .evaluate((el) => el.multiple);
+  await page.locator('input[type="file"]').first().setInputFiles(fixtures.pdfA);
+  await clickWhenEnabled(page.getByRole("button", { name: /^Rotate PDF$/i }));
+  const rotateSingleDownloadBtn = page.getByRole("button", { name: /^Download/i }).first();
+  await rotateSingleDownloadBtn.waitFor({ state: "visible", timeout: 30000 });
+  const rotateSingleResult = await collectDownload(page, () => rotateSingleDownloadBtn.click());
+  rotateSingle.ok =
+    rotateSingleInputMultiple === false &&
+    rotateSingleResult.kind === "pdf" &&
+    rotateSingleResult.pages === 1 &&
+    JSON.stringify(rotateSingleResult.rotations) === "[90]";
+  Object.assign(rotateSingle, {
+    inputMultiple: rotateSingleInputMultiple,
+    output: rotateSingleResult,
+  });
+
+  return { compressBatch, compressSingle, rotateBatch, rotateSingle };
 }
 
 async function runWebkitCompat(fixtures) {
@@ -204,6 +614,7 @@ async function runWebkitCompat(fixtures) {
     page.on("pageerror", (e) => result.pageErrors.push(String(e)));
 
     await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
+    await waitForHydration(page);
 
     // Capability probes
     result.capabilities = await page.evaluate(async () => {
@@ -263,8 +674,21 @@ async function runWebkitCompat(fixtures) {
 
     // 1. Merge PDF
     await page.goto(`${BASE_URL}/merge-pdf`, { waitUntil: "networkidle" });
+    await waitForHydration(page);
     await page.locator('input[type="file"]').first().setInputFiles([fixtures.pdfA, fixtures.pdfB]);
-    await page.getByRole("button", { name: /^Merge PDFs?$/i }).click();
+    await page.getByText(/Selected Files \(2\)/).first().waitFor({ state: "visible", timeout: 15000 });
+    const mergeBtn = page.getByRole("button", { name: /^Merge PDFs?$/i });
+    await page.waitForFunction(
+      () => {
+        const btn = [...document.querySelectorAll("button")].find((b) =>
+          /^Merge PDFs?$/i.test((b.textContent || "").trim())
+        );
+        return Boolean(btn && !btn.disabled);
+      },
+      undefined,
+      { timeout: 15000 }
+    );
+    await mergeBtn.click();
     const mDlBtn = page.getByRole("button", { name: /Download/i }).first();
     await mDlBtn.waitFor({ state: "visible", timeout: 20000 });
     const [mDl] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), mDlBtn.click()]);
@@ -273,8 +697,11 @@ async function runWebkitCompat(fixtures) {
 
     // 2. PDF to JPG (tests PDF.js worker + canvas rendering in WebKit)
     await page.goto(`${BASE_URL}/pdf-to-jpg`, { waitUntil: "networkidle" });
+    await waitForHydration(page);
     await page.locator('input[type="file"]').first().setInputFiles(fixtures.pdfA);
-    await page.getByRole("button", { name: /^Convert/i }).first().click();
+    const jConvertBtn = page.getByRole("button", { name: /^Convert/i }).first();
+    await waitForEnabled(jConvertBtn);
+    await jConvertBtn.click();
     const jDlBtn = page.getByRole("button", { name: /Download/i }).first();
     await jDlBtn.waitFor({ state: "visible", timeout: 25000 });
     const [jDl] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), jDlBtn.click()]);
@@ -283,9 +710,11 @@ async function runWebkitCompat(fixtures) {
 
     // 3. Watermark PDF (tests exact button & preview rendering)
     await page.goto(`${BASE_URL}/watermark-pdf`, { waitUntil: "networkidle" });
+    await waitForHydration(page);
     await page.locator('input[type="file"]').first().setInputFiles(fixtures.pdfA);
-    await sleep(400);
-    await page.getByRole("button", { name: /^Add Watermark$/i }).click();
+    const addWatermarkBtn = page.getByRole("button", { name: /^Add Watermark$/i });
+    await waitForEnabled(addWatermarkBtn);
+    await addWatermarkBtn.click();
     const wDlBtn = page.getByRole("button", { name: /Download/i }).first();
     await wDlBtn.waitFor({ state: "visible", timeout: 20000 });
     const [wDl] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), wDlBtn.click()]);
@@ -294,8 +723,11 @@ async function runWebkitCompat(fixtures) {
 
     // 4. Image converter Unicode ZIP
     await page.goto(`${BASE_URL}/image-converter`, { waitUntil: "networkidle" });
+    await waitForHydration(page);
     await page.locator('input[type="file"]').first().setInputFiles([fixtures.pngUnicode, fixtures.pngA]);
-    await page.getByRole("button", { name: /^Convert/i }).first().click();
+    const zConvertBtn = page.getByRole("button", { name: /^Convert/i }).first();
+    await waitForEnabled(zConvertBtn);
+    await zConvertBtn.click();
     const zDlBtn = page.getByRole("button", { name: /Download/i }).first();
     await zDlBtn.waitFor({ state: "visible", timeout: 20000 });
     const [zDl] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), zDlBtn.click()]);
@@ -304,8 +736,11 @@ async function runWebkitCompat(fixtures) {
 
     // 5. WebP / HEIC Converter (PNG -> WebP in WebKit)
     await page.goto(`${BASE_URL}/webp-heic-converter`, { waitUntil: "networkidle" });
+    await waitForHydration(page);
     await page.locator('input[type="file"]').first().setInputFiles(fixtures.pngA);
-    await page.getByRole("button", { name: /^Convert/i }).first().click();
+    const hConvertBtn = page.getByRole("button", { name: /^Convert/i }).first();
+    await waitForEnabled(hConvertBtn);
+    await hConvertBtn.click();
     const hDlBtn = page.getByRole("button", { name: /Download/i }).first();
     await hDlBtn.waitFor({ state: "visible", timeout: 20000 });
     const [hDl] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), hDlBtn.click()]);
@@ -317,13 +752,16 @@ async function runWebkitCompat(fixtures) {
 
     // 5a. Resize Image to KB batch with partial failure + ZIP
     await page.goto(`${BASE_URL}/resize-image-kb`, { waitUntil: "networkidle" });
+    await waitForHydration(page);
     await page.getByRole("tab", { name: /Batch/i }).click();
     await page.locator('input[type="file"]').first().setInputFiles([
       fixtures.pngA,
       fixtures.pngUnicode,
       fixtures.corruptJpg,
     ]);
-    await page.getByRole("button", { name: /Start Batch/i }).click();
+    const wkResizeStart = page.getByRole("button", { name: /Start Batch/i });
+    await waitForEnabled(wkResizeStart);
+    await wkResizeStart.click();
     const wkResizeZipBtn = page.getByRole("button", { name: /Download All as ZIP \(2\)/i });
     await wkResizeZipBtn.waitFor({ state: "visible", timeout: 30000 });
     const wkResizeFailed = await page
@@ -348,13 +786,16 @@ async function runWebkitCompat(fixtures) {
 
     // 5b. WebP / HEIC Converter batch with partial failure + ZIP
     await page.goto(`${BASE_URL}/webp-heic-converter`, { waitUntil: "networkidle" });
+    await waitForHydration(page);
     await page.getByRole("tab", { name: /Batch/i }).click();
     await page.locator('input[type="file"]').first().setInputFiles([
       fixtures.pngA,
       fixtures.pngUnicode,
       fixtures.corruptWebp,
     ]);
-    await page.getByRole("button", { name: /Start Batch/i }).click();
+    const wkWebpStart = page.getByRole("button", { name: /Start Batch/i });
+    await waitForEnabled(wkWebpStart);
+    await wkWebpStart.click();
     const wkWebpZipBtn = page.getByRole("button", { name: /Download All as ZIP \(2\)/i });
     await wkWebpZipBtn.waitFor({ state: "visible", timeout: 30000 });
     const wkWebpFailed = await page
@@ -377,8 +818,16 @@ async function runWebkitCompat(fixtures) {
       output: wkWebpInfo,
     };
 
+    // 5c. G.66.4 PDF compression and rotation batch flows
+    const webkitPdfBatch = await runPdfBatchFlows(page, fixtures, BASE_URL);
+    result.flows.compressPdfBatch = webkitPdfBatch.compressBatch;
+    result.flows.compressPdfSingle = webkitPdfBatch.compressSingle;
+    result.flows.rotatePdfBatch = webkitPdfBatch.rotateBatch;
+    result.flows.rotatePdfSingle = webkitPdfBatch.rotateSingle;
+
     // 6. Sign PDF 1-click auto-download
     await page.goto(`${BASE_URL}/sign-pdf`, { waitUntil: "networkidle" });
+    await waitForHydration(page);
     await page.locator('input[type="file"]').first().setInputFiles(fixtures.pdfA);
     await page.locator('img[alt="PDF page 1"]').first().waitFor({ state: "visible", timeout: 15000 });
     await page.getByRole("tab", { name: /^Type$/i }).click();
@@ -395,6 +844,7 @@ async function runWebkitCompat(fixtures) {
 
     // 7. Form Creator explicit 2-step manual download
     await page.goto(`${BASE_URL}/pdf-form-creator`, { waitUntil: "networkidle" });
+    await waitForHydration(page);
     await page.getByRole("button", { name: "Create Form PDF" }).click();
     const fDlBtn = page.getByRole("button", { name: "Download Form PDF" });
     await fDlBtn.waitFor({ state: "visible", timeout: 15000 });
@@ -410,10 +860,12 @@ async function runWebkitCompat(fixtures) {
 }
 
 async function runChromeResponsiveAndDownloadRegression(fixtures) {
+  const usingSystemChrome = fs.existsSync(CHROME_PATH);
   const browser = await chromium.launch({
-    executablePath: fs.existsSync(CHROME_PATH) ? CHROME_PATH : undefined,
+    executablePath: usingSystemChrome ? CHROME_PATH : undefined,
     headless: true,
   });
+  const engine = `${usingSystemChrome ? "Google Chrome (system binary)" : "Playwright Chromium"} ${browser.version()}`;
 
   const responsive = {};
   const downloadRegression = {};
@@ -438,11 +890,12 @@ async function runChromeResponsiveAndDownloadRegression(fixtures) {
     // Duplicate click + delayed revocation + repeated download after cooldown + unmount cleanup
     await installUrlSpy(dPage);
     await dPage.goto(`${BASE_URL}/merge-pdf`, { waitUntil: "networkidle" });
+    await waitForHydration(dPage);
     const dls = [];
     dPage.on("download", (d) => dls.push(d));
 
     await dPage.locator('input[type="file"]').first().setInputFiles([fixtures.pdfA, fixtures.pdfB]);
-    await dPage.getByRole("button", { name: /^Merge PDFs?$/i }).click();
+    await clickWhenEnabled(dPage.getByRole("button", { name: /^Merge PDFs?$/i }));
     const dlBtn = dPage.getByRole("button", { name: /Download/i }).first();
     await dlBtn.waitFor({ state: "visible", timeout: 20000 });
 
@@ -501,9 +954,10 @@ async function runChromeResponsiveAndDownloadRegression(fixtures) {
 
     // Batch ZIP download check on /rotate-pdf
     await dPage.goto(`${BASE_URL}/rotate-pdf`, { waitUntil: "networkidle" });
+    await waitForHydration(dPage);
     await dPage.getByRole("tab", { name: /Batch/i }).click();
     await dPage.locator('input[type="file"]').first().setInputFiles([fixtures.pdfA, fixtures.pdfB]);
-    await dPage.getByRole("button", { name: /Process|Start|Run/i }).first().click();
+    await clickWhenEnabled(dPage.getByRole("button", { name: /Process|Start|Run/i }).first());
     const zipBtn = dPage.getByRole("button", { name: /Download.*ZIP|Download All/i }).first();
     await zipBtn.waitFor({ state: "visible", timeout: 20000 });
     const [zipDl] = await Promise.all([dPage.waitForEvent("download", { timeout: 15000 }), zipBtn.click()]);
@@ -515,13 +969,14 @@ async function runChromeResponsiveAndDownloadRegression(fixtures) {
 
     const imageBatchFlows = {};
     await dPage.goto(`${BASE_URL}/resize-image-kb`, { waitUntil: "networkidle" });
+    await waitForHydration(dPage);
     await dPage.getByRole("tab", { name: /Batch/i }).click();
     await dPage.locator('input[type="file"]').first().setInputFiles([
       fixtures.pngA,
       fixtures.pngUnicode,
       fixtures.corruptJpg,
     ]);
-    await dPage.getByRole("button", { name: /Start Batch/i }).click();
+    await clickWhenEnabled(dPage.getByRole("button", { name: /Start Batch/i }));
     const resizeZipBtn = dPage.getByRole("button", { name: /Download All as ZIP \(2\)/i });
     await resizeZipBtn.waitFor({ state: "visible", timeout: 30000 });
     const resizeFailedStatus = await dPage
@@ -557,13 +1012,14 @@ async function runChromeResponsiveAndDownloadRegression(fixtures) {
     };
 
     await dPage.goto(`${BASE_URL}/webp-heic-converter`, { waitUntil: "networkidle" });
+    await waitForHydration(dPage);
     await dPage.getByRole("tab", { name: /Batch/i }).click();
     await dPage.locator('input[type="file"]').first().setInputFiles([
       fixtures.pngA,
       fixtures.pngUnicode,
       fixtures.corruptWebp,
     ]);
-    await dPage.getByRole("button", { name: /Start Batch/i }).click();
+    await clickWhenEnabled(dPage.getByRole("button", { name: /Start Batch/i }));
     const webpZipBtn = dPage.getByRole("button", { name: /Download All as ZIP \(2\)/i });
     await webpZipBtn.waitFor({ state: "visible", timeout: 30000 });
     const webpFailedStatus = await dPage
@@ -600,7 +1056,54 @@ async function runChromeResponsiveAndDownloadRegression(fixtures) {
 
     downloadRegression.imageBatchFlows = imageBatchFlows;
 
+    const pdfBatchFlows = await runPdfBatchFlows(dPage, fixtures, BASE_URL);
+    downloadRegression.pdfBatchFlows = pdfBatchFlows;
+
     await dCtx.close();
+
+    // --- Mobile usability for PDF batch modes (390px viewport) ---
+    const mobileBatch = {};
+    const mCtx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    const mPage = await mCtx.newPage();
+    for (const [key, route, fixture, zipCount] of [
+      ["compressPdfBatchMobile", "/compress-pdf-kb", fixtures.pdfSmall, 1],
+      ["rotatePdfBatchMobile", "/rotate-pdf", fixtures.pdfA, 1],
+    ]) {
+      await mPage.goto(`${BASE_URL}${route}`, { waitUntil: "networkidle" });
+      await waitForHydration(mPage);
+      await mPage.getByRole("tab", { name: /Batch/i }).click();
+      await mPage.locator('input[type="file"]').first().setInputFiles(fixture);
+      await clickWhenEnabled(mPage.getByRole("button", { name: /Start Batch/i }));
+      const zipBtn = mPage.getByRole("button", { name: new RegExp(`Download All as ZIP \\(${zipCount}\\)`) });
+      await zipBtn.waitFor({ state: "visible", timeout: 60000 });
+      const metrics = await mPage.evaluate(() => {
+        const overflow = document.documentElement.scrollWidth > window.innerWidth + 1;
+        const dropzone = document.querySelector('[aria-label^="Select multiple files for batch"]');
+        const zip = [...document.querySelectorAll("button")].find((b) =>
+          /Download All as ZIP/.test(b.textContent || "")
+        );
+        const rect = (el) => (el ? el.getBoundingClientRect() : null);
+        const zipRect = rect(zip);
+        const dropRect = rect(dropzone);
+        return {
+          overflow,
+          dropzoneVisible: Boolean(dropRect && dropRect.width > 0 && dropRect.height > 0),
+          zipVisible:
+            Boolean(zipRect && zipRect.width > 0 && zipRect.height > 0) &&
+            Boolean(zipRect && zipRect.right <= window.innerWidth + 2),
+        };
+      });
+      mobileBatch[key] = {
+        ok: !metrics.overflow && metrics.dropzoneVisible && metrics.zipVisible,
+        ...metrics,
+      };
+    }
+    await mCtx.close();
+    downloadRegression.pdfBatchMobile = mobileBatch;
 
     // --- Responsive Matrix (7 breakpoints x 9 routes) ---
     for (const width of BREAKPOINTS) {
@@ -647,7 +1150,7 @@ async function runChromeResponsiveAndDownloadRegression(fixtures) {
     await browser.close();
   }
 
-  return { responsive, downloadRegression, externalRequests, nonGetRequests, pageErrors };
+  return { engine, responsive, downloadRegression, externalRequests, nonGetRequests, pageErrors };
 }
 
 async function runEdgeQuick(fixtures) {
@@ -661,8 +1164,9 @@ async function runEdgeQuick(fixtures) {
     page.on("pageerror", (e) => out.pageErrors.push(String(e)));
 
     await page.goto(`${BASE_URL}/watermark-pdf`, { waitUntil: "networkidle" });
+    await waitForHydration(page);
     await page.locator('input[type="file"]').first().setInputFiles(fixtures.pdfA);
-    await page.getByRole("button", { name: /^Add Watermark$/i }).click();
+    await clickWhenEnabled(page.getByRole("button", { name: /^Add Watermark$/i }));
     const dlBtn = page.getByRole("button", { name: /Download/i }).first();
     await dlBtn.waitFor({ state: "visible", timeout: 20000 });
     const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), dlBtn.click()]);
@@ -670,6 +1174,7 @@ async function runEdgeQuick(fixtures) {
     out.flows.watermarkPdf = { ok: info.kind === "pdf" && info.pages === 1, output: info };
 
     await page.goto(`${BASE_URL}/sign-pdf`, { waitUntil: "networkidle" });
+    await waitForHydration(page);
     await page.locator('input[type="file"]').first().setInputFiles(fixtures.pdfA);
     await page.locator('img[alt="PDF page 1"]').first().waitFor({ state: "visible", timeout: 15000 });
     await page.getByRole("tab", { name: /^Type$/i }).click();
@@ -685,6 +1190,7 @@ async function runEdgeQuick(fixtures) {
     out.flows.signPdf = { ok: sInfo.kind === "pdf" && sInfo.pages === 1, output: sInfo };
 
     await page.goto(`${BASE_URL}/pdf-form-creator`, { waitUntil: "networkidle" });
+    await waitForHydration(page);
     await page.getByRole("button", { name: "Create Form PDF" }).click();
     const fDlBtn = page.getByRole("button", { name: "Download Form PDF" });
     await fDlBtn.waitFor({ state: "visible", timeout: 15000 });
@@ -722,10 +1228,17 @@ async function main() {
 
     const report = {
       generatedAt: new Date().toISOString(),
+      chromeEngine: chrome.engine,
+      firefox: {
+        status: "NOT_RUN",
+        reason: "Windows Firefox interactive/browser verification recovery exhausted in prior G.66.3.2 work; Linux CI retains Firefox coverage.",
+      },
       webkit,
       edge,
       downloadRegression: chrome.downloadRegression,
       imageBatchFlows: chrome.downloadRegression.imageBatchFlows,
+      pdfBatchFlows: chrome.downloadRegression.pdfBatchFlows,
+      pdfBatchMobile: chrome.downloadRegression.pdfBatchMobile,
       chromePrivacy: {
         externalRequests: chrome.externalRequests.length,
         nonGetRequests: chrome.nonGetRequests.length,
@@ -742,12 +1255,22 @@ async function main() {
     fs.writeFileSync(RESULTS_PATH, JSON.stringify(report, null, 2), "utf8");
     console.log(JSON.stringify({
       resultsPath: RESULTS_PATH,
+      chromeEngine: chrome.engine,
+      webkitEngine: webkit.engine,
+      edgeEngine: edge.available ? edge.version : "unavailable",
+      firefox: report.firefox.status,
       webkitFlows: Object.fromEntries(Object.entries(webkit.flows).map(([k, v]) => [k, v.ok])),
       webkitErrors: { ext: webkit.externalRequests.length, nonGet: webkit.nonGetRequests.length, console: webkit.consoleErrors.length, page: webkit.pageErrors.length },
       edgeFlows: edge.available ? Object.fromEntries(Object.entries(edge.flows).map(([k, v]) => [k, v.ok])) : false,
       downloadRegression: chrome.downloadRegression,
       imageBatchFlows: Object.fromEntries(
         Object.entries(chrome.downloadRegression.imageBatchFlows || {}).map(([k, v]) => [k, v.ok])
+      ),
+      pdfBatchFlows: Object.fromEntries(
+        Object.entries(chrome.downloadRegression.pdfBatchFlows || {}).map(([k, v]) => [k, v.ok])
+      ),
+      pdfBatchMobile: Object.fromEntries(
+        Object.entries(chrome.downloadRegression.pdfBatchMobile || {}).map(([k, v]) => [k, v.ok])
       ),
       overflowFailures,
       totalResponsiveChecks: report.responsive.totalChecks,

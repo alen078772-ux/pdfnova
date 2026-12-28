@@ -23,6 +23,7 @@ import { getErrorMessage } from "@/lib/processors/shared/errors";
 import { formatFileSize } from "@/lib/processors/shared/files";
 import {
   COMPRESSION_PRESETS,
+  assertCompressTargetReached,
   compressPdfToKb,
   estimateCompressedSizeRange,
   type CompressPdfKbResult,
@@ -100,6 +101,23 @@ export function CompressPdfKbWorkspace({
       ? targetValue * 1024
       : targetValue
     : null;
+
+  const singleUploadConfig: ToolUploadConfig = {
+    ...uploadConfig,
+    multiple: false,
+    inputGuidance:
+      "Accepted format: Single PDF up to 50 MB. Switch to Batch Queue for multiple files.",
+  };
+
+  const validateBatchSettings = (): string | null => {
+    if (
+      targetKb !== null &&
+      (!Number.isFinite(targetKb) || targetKb < 10 || targetKb > 51200)
+    ) {
+      return "Target size must be between 10 KB and 51,200 KB (50 MB).";
+    }
+    return null;
+  };
 
   const estimatedRange = useMemo(
     () =>
@@ -194,11 +212,15 @@ export function CompressPdfKbWorkspace({
         onProgress: setProgress,
       });
       setLastResult(result);
-      setProcessingState("success");
+      const targetMissed =
+        result.targetBytes !== null && !result.targetReached;
+      setProcessingState(targetMissed ? "error" : "success");
       setStatusMessage(
-        result.noSavings
-          ? `No savings found: kept original (${formatFileSize(result.actualBytes)})`
-          : `Ready: ${result.filename} (${formatFileSize(result.actualBytes)}, ${result.reductionPercent}% smaller)`
+        targetMissed
+          ? `Target not reached: closest output is ${formatFileSize(result.actualBytes)} (${result.reductionPercent}% reduction).`
+          : result.noSavings
+            ? `No savings found: kept original (${formatFileSize(result.actualBytes)})`
+            : `Ready: ${result.filename} (${formatFileSize(result.actualBytes)}, ${result.reductionPercent}% smaller)`
       );
     } catch (error) {
       setLastResult(null);
@@ -405,7 +427,9 @@ export function CompressPdfKbWorkspace({
           <span>
             100% browser-local compression. If a PDF is already compact and
             compression would increase size, KagojKit preserves your original
-            file unchanged.
+            file unchanged. In Batch Queue, an item that cannot reach the
+            requested target is reported as failed with its actual output size
+            and is excluded from the successful ZIP archive.
           </span>
         </p>
       </div>
@@ -432,18 +456,21 @@ export function CompressPdfKbWorkspace({
           zipBaseName="kagojkit-compressed-pdfs"
           uploadConfig={uploadConfig}
           concurrency={1}
+          validateBeforeStart={validateBatchSettings}
           renderOptionsPanel={renderCompressionControls}
-          processFile={async (file, { signal, reportProgress }) =>
-            compressPdfToKb(file, {
+          processFile={async (file, { signal, reportProgress }) => {
+            const result = await compressPdfToKb(file, {
               ...buildCompressOptions(signal),
               onProgress: (p) => reportProgress(p.percent),
-            })
-          }
+            });
+            assertCompressTargetReached(result);
+            return result;
+          }}
         />
       ) : (
         <>
           <FileUploadZone
-            config={uploadConfig}
+            config={singleUploadConfig}
             files={selectedFiles}
             onFilesChange={handleFilesChange}
             disabled={isProcessing}

@@ -101,6 +101,22 @@ export interface CompressPdfKbResult extends ProcessingResult {
   readonly note: string;
 }
 
+/**
+ * Enforce truthful target-KB behavior for batch processing: when a target was
+ * requested and the actual output bytes exceed it, fail the item with the real
+ * achievable size instead of reporting success or adding it to a success ZIP.
+ */
+export function assertCompressTargetReached(
+  result: CompressPdfKbResult
+): void {
+  if (result.targetBytes === null || result.targetReached) {
+    return;
+  }
+  throw new ProcessingError(
+    `Target ${formatFileSize(result.targetBytes)} not reached. Closest achievable output was ${formatFileSize(result.actualBytes)} (${result.reductionPercent}% reduction, ${result.pageCount} pages).`
+  );
+}
+
 interface RenderedPage {
   readonly widthPt: number;
   readonly heightPt: number;
@@ -270,7 +286,7 @@ export async function compressPdfToKb(
     options.customStrategy ?? "reencode";
   const structuralOnly =
     preset === "high_quality" ||
-    (preset === "custom" && customStrategy === "structural" && targetBytes === null);
+    (preset === "custom" && customStrategy === "structural");
 
   if (structuralOnly && structuralBlob && totalPages > 0) {
     options.onProgress?.({ percent: 100, message: "Optimization complete." });

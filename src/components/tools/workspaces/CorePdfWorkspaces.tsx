@@ -129,6 +129,20 @@ export function RotatePdfWorkspace({
   const [scope, setScope] = useState<"all" | "selected">("all");
   const [pageRange, setPageRange] = useState("1");
 
+  const singleUploadConfig: ToolUploadConfig = {
+    ...uploadConfig,
+    multiple: false,
+    inputGuidance:
+      "Accepted format: Single PDF up to 50 MB. Switch to Batch Queue for multiple files.",
+  };
+
+  const validateBatchSettings = (): string | null => {
+    if (scope === "selected" && pageRange.trim().length === 0) {
+      return "Enter at least one page number or range for selected-page rotation.";
+    }
+    return null;
+  };
+
   const renderRotateControls = (isProcessing: boolean) => (
     <div className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-3">
       <div className="space-y-1.5">
@@ -207,13 +221,16 @@ export function RotatePdfWorkspace({
           toolName={toolName}
           zipBaseName="kagojkit-rotated-pdfs"
           uploadConfig={uploadConfig}
+          concurrency={1}
+          validateBeforeStart={validateBatchSettings}
           renderOptionsPanel={renderRotateControls}
-          processFile={async (file, { reportProgress }) => {
-            reportProgress(25);
+          processFile={async (file, { signal, reportProgress }) => {
+            reportProgress(15);
             const result = await rotatePdfFile(file, {
               angle,
               scope,
               pageRange: scope === "selected" ? pageRange : undefined,
+              signal,
             });
             reportProgress(100);
             return result;
@@ -222,7 +239,7 @@ export function RotatePdfWorkspace({
       ) : (
         <ActiveToolShell
           toolName={toolName}
-          uploadConfig={uploadConfig}
+          uploadConfig={singleUploadConfig}
           actionLabel="Rotate PDF"
           onProcess={(files) =>
             rotatePdfFile(files[0], {

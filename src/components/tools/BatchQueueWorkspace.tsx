@@ -602,7 +602,7 @@ export function BatchQueueWorkspace({
                   {item.note && (
                     <p
                       className={
-                        item.note.startsWith("Target reached")
+                        item.status === "completed"
                           ? "text-xs text-emerald-700 dark:text-emerald-300"
                           : "text-xs text-amber-700 dark:text-amber-300"
                       }

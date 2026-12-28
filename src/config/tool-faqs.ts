@@ -47,17 +47,22 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
       {
         question: "Which rotation angles are supported?",
         answer:
-          "You can rotate all pages or selected page ranges by 90°, 180°, or 270° clockwise.",
+          "You can rotate all pages or selected page ranges by 90°, 180°, or 270° clockwise. Rotation updates page /Rotate metadata, normalizes existing page rotation, preserves page order, dimensions, and boxes, and never rasterizes page content.",
       },
       {
         question: "Is text quality preserved when rotating?",
         answer:
-          "Yes. Rotation updates the PDF page rotation metadata directly without re-rasterizing text.",
+          "Yes. Rotation only updates the PDF page rotation metadata without re-rasterizing text or images, and the original input file remains unchanged on your device.",
       },
       {
         question: "Can I rotate multiple PDFs at once?",
         answer:
-          "Yes. Switch to Batch Queue (ZIP) mode to add multiple PDFs, process them locally with per-file retry and cancellation support, and download all rotated files together as a ZIP archive.",
+          "Yes. Switch to Batch Queue (ZIP) mode to add up to 25 PDFs (50 MB each), apply one shared angle and page selection sequentially, download individual outputs, retry failures, cancel safely, and download all successful rotations as a ZIP with a manifest. Invalid page selections or malformed PDFs fail independently without blocking other files.",
+      },
+      {
+        question: "Are my PDFs uploaded when rotating or using batch mode?",
+        answer:
+          "No. Single and batch rotation runs 100% locally in your browser with no server uploads, external APIs, or telemetry. Batch mode enforces file-count, per-file, total input (250 MB), accumulated output (500 MB), and ZIP (250 MB) memory safeguards.",
       },
     ],
     relatedToolIds: ["delete-pdf-pages", "split-pdf", "merge-pdf"],
@@ -282,12 +287,17 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
       {
         question: "What happens if my target KB is too small?",
         answer:
-          "KagojKit warns you when aggressive quality reduction is needed or reports honestly when the target cannot be met without unreadable output.",
+          "KagojKit reports the actual output size and compression percentage and never claims the target was reached when the generated PDF still exceeds it. In Batch Queue, files that cannot meet the requested target are marked failed with their closest achievable size and are excluded from the successful ZIP archive.",
+      },
+      {
+        question: "Can I compress multiple PDFs at once?",
+        answer:
+          "Yes. Switch to Batch Queue (ZIP) mode to add up to 25 PDFs (50 MB each), apply one shared preset, quality, and optional target-KB setting sequentially, and get per-file status, individual downloads, retry, cancellation, and a ZIP with successful outputs plus a manifest. Malformed or encrypted files fail independently, and original inputs are preserved.",
       },
       {
         question: "Are my PDFs uploaded to a server for compression?",
         answer:
-          "No. All structural optimization, page rendering, and JPEG re-encoding run 100% locally in your browser with zero server uploads.",
+          "No. All structural optimization, page rendering, and JPEG re-encoding run 100% locally in your browser with zero server uploads or telemetry. Batch mode enforces file-count, per-file, total input (250 MB), accumulated output (500 MB), and ZIP (250 MB) safeguards, and sequential processing releases PDF workers and canvases as it goes.",
       },
     ],
     relatedToolIds: ["resize-image-kb", "merge-pdf", "pdf-to-jpg"],

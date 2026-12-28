@@ -44,10 +44,13 @@ export const toolUploadConfigs: Readonly<Record<string, ToolUploadConfig>> = {
   "rotate-pdf": {
     acceptMimeTypes: ["application/pdf"],
     acceptExtensions: [".pdf"],
-    multiple: false,
+    multiple: true,
+    maxFiles: 25,
     maxFileSizeBytes: 50 * MB,
-    uploadInstruction: "Select or drop a PDF file to prepare page rotation.",
-    inputGuidance: "Accepted format: Single PDF up to 50 MB.",
+    uploadInstruction:
+      "Select or drop PDF files to rotate pages (single or batch).",
+    inputGuidance:
+      "Accepted format: PDF (up to 25 files, 50 MB each). Rotate all pages or a selected page range by 90°, 180°, or 270°.",
   },
   "delete-pdf-pages": {
     acceptMimeTypes: ["application/pdf"],
@@ -182,10 +185,13 @@ export const toolUploadConfigs: Readonly<Record<string, ToolUploadConfig>> = {
   "compress-pdf-kb": {
     acceptMimeTypes: ["application/pdf"],
     acceptExtensions: [".pdf"],
-    multiple: false,
+    multiple: true,
+    maxFiles: 25,
     maxFileSizeBytes: 50 * MB,
-    uploadInstruction: "Select or drop a PDF file to prepare KB compression.",
-    inputGuidance: "Accepted format: Single PDF up to 50 MB.",
+    uploadInstruction:
+      "Select or drop PDF files to compress with a preset or target KB size (single or batch).",
+    inputGuidance:
+      "Accepted format: PDF (up to 25 files, 50 MB each). Batch runs sequentially and excludes files that miss the requested target from the ZIP.",
   },
   "photo-signature-maker": {
     acceptMimeTypes: ["image/jpeg", "image/png", "image/webp"],

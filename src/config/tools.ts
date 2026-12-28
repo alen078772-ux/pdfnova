@@ -87,7 +87,8 @@ export const tools: readonly ToolDefinition[] = [
   {
     id: "rotate-pdf",
     name: "Rotate PDF",
-    description: "Turn specific pages or an entire PDF to the right orientation.",
+    description:
+      "Rotate all or selected pages of one or many PDFs by 90°, 180°, or 270° locally with batch ZIP downloads.",
     href: "/rotate-pdf",
     category: "pdf",
     icon: RotateCw,
@@ -498,7 +499,8 @@ export const tools: readonly ToolDefinition[] = [
   {
     id: "compress-pdf-kb",
     name: "Compress PDF to KB",
-    description: "Shrink PDF file size to meet strict portal upload limits.",
+    description:
+      "Shrink one or many PDFs with presets or an optional target KB size, with honest size reporting and batch ZIP downloads.",
     href: "/compress-pdf-kb",
     category: "smart",
     icon: FileDown,
