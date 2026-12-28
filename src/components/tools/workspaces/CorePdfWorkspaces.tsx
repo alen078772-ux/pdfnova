@@ -282,81 +282,105 @@ export function PdfToJpgWorkspace({
   toolName,
   uploadConfig,
 }: CorePdfWorkspaceProps) {
+  const [workMode, setWorkMode] = useState<WorkspaceProcessMode>("single");
   const [scale, setScale] = useState(1.5);
   const [quality, setQuality] = useState(0.9);
   const [format, setFormat] = useState<"jpeg" | "png">("jpeg");
 
+  const renderControls = (isProcessing: boolean) => (
+    <div className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-2">
+      <div className="space-y-1.5">
+        <label
+          htmlFor="pdf-jpg-scale"
+          className="text-sm font-medium text-foreground"
+        >
+          Render Scale
+        </label>
+        <select
+          id="pdf-jpg-scale"
+          value={scale}
+          disabled={isProcessing}
+          onChange={(e) => setScale(Number(e.target.value))}
+          className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <option value={1}>1x (Standard)</option>
+          <option value={1.5}>1.5x (Balanced)</option>
+          <option value={2}>2x (High Resolution)</option>
+        </select>
+      </div>
+
+      <div className="space-y-1.5">
+        <label
+          htmlFor="pdf-jpg-quality"
+          className="text-sm font-medium text-foreground"
+        >
+          Quality ({Math.round(quality * 100)}%)
+        </label>
+        <input
+          id="pdf-jpg-quality"
+          type="range"
+          min={0.5}
+          max={1}
+          step={0.05}
+          value={quality}
+          disabled={isProcessing}
+          onChange={(e) => setQuality(Number(e.target.value))}
+          className="h-10 w-full accent-primary"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <label
+          htmlFor="pdf-jpg-format"
+          className="text-sm font-medium text-foreground"
+        >
+          Output Format
+        </label>
+        <select
+          id="pdf-jpg-format"
+          value={format}
+          disabled={isProcessing}
+          onChange={(e) => setFormat(e.target.value as "jpeg" | "png")}
+          className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <option value="jpeg">JPEG (Smaller file, photographic)</option>
+          <option value="png">PNG (Lossless, transparency)</option>
+        </select>
+      </div>
+    </div>
+  );
+
   return (
-    <ActiveToolShell
-      toolName={toolName}
-      uploadConfig={uploadConfig}
-      actionLabel="Convert to Image"
-      onProcess={(files) =>
-        pdfFileToImage(files[0], { scale, quality, format })
-      }
-      renderControls={({ isProcessing }) => (
-        <div className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="pdf-jpg-scale"
-              className="text-sm font-medium text-foreground"
-            >
-              Render Scale
-            </label>
-            <select
-              id="pdf-jpg-scale"
-              value={scale}
-              disabled={isProcessing}
-              onChange={(e) => setScale(Number(e.target.value))}
-              className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value={1}>1x (Standard)</option>
-              <option value={1.5}>1.5x (Balanced)</option>
-              <option value={2}>2x (High Resolution)</option>
-            </select>
-          </div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <BatchModeSwitch toolName={toolName} mode={workMode} onChange={setWorkMode} />
+      </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="pdf-jpg-quality"
-              className="text-sm font-medium text-foreground"
-            >
-              Quality ({Math.round(quality * 100)}%)
-            </label>
-            <input
-              id="pdf-jpg-quality"
-              type="range"
-              min={0.5}
-              max={1}
-              step={0.05}
-              value={quality}
-              disabled={isProcessing}
-              onChange={(e) => setQuality(Number(e.target.value))}
-              className="h-10 w-full accent-primary"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="pdf-jpg-format"
-              className="text-sm font-medium text-foreground"
-            >
-              Output Format
-            </label>
-            <select
-              id="pdf-jpg-format"
-              value={format}
-              disabled={isProcessing}
-              onChange={(e) => setFormat(e.target.value as "jpeg" | "png")}
-              className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="jpeg">JPEG (Smaller file, photographic)</option>
-              <option value="png">PNG (Lossless, transparency)</option>
-            </select>
-          </div>
-        </div>
+      {workMode === "batch" ? (
+        <BatchQueueWorkspace
+          toolName={toolName}
+          zipBaseName="kagojkit-image-pages"
+          uploadConfig={uploadConfig}
+          renderOptionsPanel={renderControls}
+          processFile={async (file, { reportProgress }) => {
+            reportProgress(25);
+            const result = await pdfFileToImage(file, { scale, quality, format });
+            reportProgress(100);
+            return result;
+          }}
+        />
+      ) : (
+        <ActiveToolShell
+          toolName={toolName}
+          uploadConfig={uploadConfig}
+          actionLabel="Convert to Image"
+          onProcess={(files) =>
+            pdfFileToImage(files[0], { scale, quality, format })
+          }
+          renderControls={({ isProcessing }) => renderControls(isProcessing)}
+        />
       )}
-    />
+    </div>
   );
 }
 
@@ -425,4 +449,3 @@ export function JpgToPdfWorkspace({
     />
   );
 }
-

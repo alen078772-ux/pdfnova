@@ -1,7 +1,7 @@
 import { chromium, firefox, webkit } from "playwright-core";
 import fs from "node:fs";
 import path from "node:path";
-import { PDFDocument, degrees, rgb } from "pdf-lib";
+import { PDFDocument, rgb } from "pdf-lib";
 
 const BASE = process.env.KAGOJKIT_TEST_URL || "http://localhost:3108";
 const BROWSER = process.argv[2] || "webkit";
@@ -20,7 +20,7 @@ async function makeFixturePdf() {
 async function main() {
   const browser = await browserType.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
-  const logs = [];
+  // diagnostic logs (unused in this probe)
 
   await page.goto(`${BASE}/redact-pdf`, { wait_until: "networkidle" });
   await page.waitForSelector("input[type=file]");
