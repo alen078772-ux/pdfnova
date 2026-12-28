@@ -7,6 +7,11 @@ import { DownloadButton } from "@/components/tools/DownloadButton";
 import { FileUploadZone } from "@/components/tools/FileUploadZone";
 import { ProcessingStatus } from "@/components/tools/ProcessingStatus";
 import {
+  BatchModeSwitch,
+  BatchQueueWorkspace,
+  type WorkspaceProcessMode,
+} from "@/components/tools/BatchQueueWorkspace";
+import {
   convertImageFiles,
   type ConvertImageFormat,
 } from "@/lib/processors/image/image-converter";
@@ -489,65 +494,89 @@ export function ImageConverterWorkspace({
   toolName,
   uploadConfig,
 }: ImageWorkspaceProps) {
+  const [workMode, setWorkMode] = useState<WorkspaceProcessMode>("single");
   const [outputFormat, setOutputFormat] =
     useState<ConvertImageFormat>("image/webp");
   const [quality, setQuality] = useState(0.9);
 
-  return (
-    <ActiveToolShell
-      toolName={toolName}
-      uploadConfig={uploadConfig}
-      actionLabel="Convert Images"
-      onProcess={(files) =>
-        convertImageFiles(files, { outputFormat, quality })
-      }
-      renderControls={({ isProcessing }) => (
-        <div className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="convert-format"
-              className="text-sm font-medium text-foreground"
-            >
-              Target Format
-            </label>
-            <select
-              id="convert-format"
-              value={outputFormat}
-              disabled={isProcessing}
-              onChange={(e) =>
-                setOutputFormat(e.target.value as ConvertImageFormat)
-              }
-              className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="image/webp">WebP</option>
-              <option value="image/jpeg">JPG / JPEG</option>
-              <option value="image/png">PNG (Preserves transparency)</option>
-            </select>
-          </div>
+  const renderControls = (isProcessing: boolean) => (
+    <div className="grid gap-4 rounded-xl border border-border bg-background p-4 sm:grid-cols-2">
+      <div className="space-y-1.5">
+        <label
+          htmlFor="convert-format"
+          className="text-sm font-medium text-foreground"
+        >
+          Target Format
+        </label>
+        <select
+          id="convert-format"
+          value={outputFormat}
+          disabled={isProcessing}
+          onChange={(e) =>
+            setOutputFormat(e.target.value as ConvertImageFormat)
+          }
+          className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <option value="image/webp">WebP</option>
+          <option value="image/jpeg">JPG / JPEG</option>
+          <option value="image/png">PNG (Preserves transparency)</option>
+        </select>
+      </div>
 
-          {outputFormat !== "image/png" ? (
-            <div className="space-y-1.5">
-              <label
-                htmlFor="convert-quality"
-                className="text-sm font-medium text-foreground"
-              >
-                Quality ({Math.round(quality * 100)}%)
-              </label>
-              <input
-                id="convert-quality"
-                type="range"
-                min={0.3}
-                max={1}
-                step={0.05}
-                value={quality}
-                disabled={isProcessing}
-                onChange={(e) => setQuality(Number(e.target.value))}
-                className="h-10 w-full accent-primary"
-              />
-            </div>
-          ) : null}
+      {outputFormat !== "image/png" ? (
+        <div className="space-y-1.5">
+          <label
+            htmlFor="convert-quality"
+            className="text-sm font-medium text-foreground"
+          >
+            Quality ({Math.round(quality * 100)}%)
+          </label>
+          <input
+            id="convert-quality"
+            type="range"
+            min={0.3}
+            max={1}
+            step={0.05}
+            value={quality}
+            disabled={isProcessing}
+            onChange={(e) => setQuality(Number(e.target.value))}
+            className="h-10 w-full accent-primary"
+          />
         </div>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <BatchModeSwitch toolName={toolName} mode={workMode} onChange={setWorkMode} />
+      </div>
+
+      {workMode === "batch" ? (
+        <BatchQueueWorkspace
+          toolName={toolName}
+          zipBaseName="kagojkit-converted-images"
+          uploadConfig={uploadConfig}
+          renderOptionsPanel={renderControls}
+          processFile={async (file, { reportProgress }) => {
+            reportProgress(25);
+            const result = await convertImageFiles([file], { outputFormat, quality });
+            reportProgress(100);
+            return result;
+          }}
+        />
+      ) : (
+        <ActiveToolShell
+          toolName={toolName}
+          uploadConfig={uploadConfig}
+          actionLabel="Convert Images"
+          onProcess={(files) =>
+            convertImageFiles(files, { outputFormat, quality })
+          }
+          renderControls={({ isProcessing }) => renderControls(isProcessing)}
+        />
       )}
-    />
+    </div>
   );
 }
