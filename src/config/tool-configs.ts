@@ -160,10 +160,13 @@ export const toolUploadConfigs: Readonly<Record<string, ToolUploadConfig>> = {
   "resize-image-kb": {
     acceptMimeTypes: ["image/jpeg", "image/png", "image/webp"],
     acceptExtensions: [".jpg", ".jpeg", ".png", ".webp"],
-    multiple: false,
+    multiple: true,
+    maxFiles: 25,
     maxFileSizeBytes: 20 * MB,
-    uploadInstruction: "Select or drop an image to resize to a target KB size.",
-    inputGuidance: "Accepted formats: JPG, PNG, WebP up to 20 MB.",
+    uploadInstruction:
+      "Select or drop images to resize to a target KB size (single or batch).",
+    inputGuidance:
+      "Accepted formats: JPG, PNG, WebP (up to 25 files, 20 MB each).",
   },
   "image-converter": {
     acceptMimeTypes: ["image/jpeg", "image/png", "image/webp"],

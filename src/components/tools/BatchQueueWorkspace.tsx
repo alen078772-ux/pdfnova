@@ -117,6 +117,7 @@ export function BatchQueueWorkspace({
 
   const itemsRef = useRef<BatchQueueItem[]>([]);
   const isPausedRef = useRef(false);
+  const isRunningRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const pendingDownloadsRef = useRef<Map<string, number>>(new Map());
 
@@ -153,14 +154,26 @@ export function BatchQueueWorkspace({
   const addFilesToQueue = useCallback(
     (fileList: FileList | null) => {
       if (!fileList || fileList.length === 0) return;
+      const incoming = Array.from(fileList);
+      const maxFiles = uploadConfig.maxFiles;
+      const currentCount = itemsRef.current.length;
+      if (maxFiles !== undefined && currentCount + incoming.length > maxFiles) {
+        setBatchError(
+          `Batch limit: a maximum of ${maxFiles} files can be queued at once.`
+        );
+        return;
+      }
       setBatchError(null);
-      const newItems = createBatchQueueItems(Array.from(fileList), uploadConfig);
+      const newItems = createBatchQueueItems(incoming, uploadConfig);
       setItems((prev) => [...prev, ...newItems]);
     },
     [uploadConfig]
   );
 
   const startQueue = async (queueToRun: readonly BatchQueueItem[]) => {
+    if (isRunningRef.current) {
+      return;
+    }
     if (validateBeforeStart) {
       const validationMsg = validateBeforeStart();
       if (validationMsg) {
@@ -172,6 +185,7 @@ export function BatchQueueWorkspace({
     setBatchError(null);
     setIsPaused(false);
     isPausedRef.current = false;
+    isRunningRef.current = true;
     setIsRunning(true);
 
     abortControllerRef.current?.abort();
@@ -193,6 +207,7 @@ export function BatchQueueWorkspace({
         getErrorMessage(err, `Batch ${toolName} encountered an error.`)
       );
     } finally {
+      isRunningRef.current = false;
       setIsRunning(false);
       abortControllerRef.current = null;
     }
@@ -231,6 +246,7 @@ export function BatchQueueWorkspace({
 
   const handleClearAll = () => {
     abortControllerRef.current?.abort();
+    isRunningRef.current = false;
     setIsRunning(false);
     setIsPaused(false);
     setItems([]);
@@ -577,6 +593,21 @@ export function BatchQueueWorkspace({
                   {item.outputFilename && (
                     <p className="text-xs text-muted-foreground">
                       Output: {item.outputFilename}
+                      {item.output
+                        ? ` (${formatFileSize(item.output.blob.size)})`
+                        : ""}
+                    </p>
+                  )}
+
+                  {item.note && (
+                    <p
+                      className={
+                        item.note.startsWith("Target reached")
+                          ? "text-xs text-emerald-700 dark:text-emerald-300"
+                          : "text-xs text-amber-700 dark:text-amber-300"
+                      }
+                    >
+                      {item.note}
                     </p>
                   )}
                 </div>

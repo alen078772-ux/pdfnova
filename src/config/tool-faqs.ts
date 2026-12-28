@@ -237,12 +237,17 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
       {
         question: "How does Resize Image to Exact KB work?",
         answer:
-          "It uses HTML5 Canvas to iteratively adjust JPEG/WebP quality and dimensions locally until the output fits at or below your target KB or MB size.",
+          "It uses HTML5 Canvas to iteratively adjust JPEG/WebP quality and dimensions locally until the output fits at or below your target KB or MB size. If the target cannot be reached, the tool reports the actual smallest output size instead of claiming success.",
       },
       {
         question: "Can I preserve transparency or set custom dimensions?",
         answer:
           "Yes. PNG and WebP outputs preserve transparency, and you can set custom max width/height with aspect ratio locking plus before/after previews.",
+      },
+      {
+        question: "Can I resize multiple images at once?",
+        answer:
+          "Yes. Switch to Batch Queue to add up to 25 images, apply shared resize settings sequentially, download individual outputs, retry failures, and download successful results as a ZIP. Items that cannot reach the target KB size are reported as failed with their actual output size.",
       },
     ],
     relatedToolIds: ["webp-heic-converter", "exam-photo-maker", "compress-pdf-kb"],
@@ -352,12 +357,17 @@ export const toolSeoDetails: Readonly<Record<string, ToolSeoDetail>> = {
       {
         question: "How does HEIC/HEIF conversion work in the browser?",
         answer:
-          "When you select a HEIC or HEIF file, KagojKit lazy-loads heic2any locally in your browser to decode it before exporting to WebP, JPG, or PNG. Some newer or proprietary HEIC variants may not be supported by all browsers.",
+          "When you select a HEIC or HEIF file, KagojKit lazy-loads heic2any locally in your browser to decode it before exporting to WebP, JPG, or PNG. Conversion outputs never claim HEIC encoding; some newer or proprietary HEIC variants may not be supported by all browsers.",
       },
       {
         question: "Is transparency preserved when converting images?",
         answer:
           "Yes. Converting to WebP or PNG preserves alpha transparency, while JPG uses a clean white background.",
+      },
+      {
+        question: "Can I convert multiple images at once?",
+        answer:
+          "Yes. Batch Queue accepts up to 25 JPG, PNG, WebP, HEIC, or HEIF files (25 MB each), converts them sequentially in your browser with shared format and quality settings, reports per-file failures for corrupted or unsupported inputs, and lets you download individual outputs or all successful outputs as a ZIP.",
       },
     ],
     relatedToolIds: ["image-converter", "resize-image-kb", "jpg-to-pdf"],

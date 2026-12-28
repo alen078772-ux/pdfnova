@@ -473,7 +473,8 @@ export const tools: readonly ToolDefinition[] = [
   {
     id: "resize-image-kb",
     name: "Resize Image to KB",
-    description: "Compress and resize photos to an exact target KB file size.",
+    description:
+      "Compress and resize one or many photos toward a target KB size with batch ZIP downloads.",
     href: "/resize-image-kb",
     category: "image",
     icon: Minimize2,
@@ -559,7 +560,7 @@ export const tools: readonly ToolDefinition[] = [
     id: "webp-heic-converter",
     name: "WebP / HEIC Converter",
     description:
-      "Convert JPG, PNG, WebP, and HEIC/HEIF images locally with quality and transparency support.",
+      "Convert JPG, PNG, WebP, and HEIC/HEIF images locally in single or batch mode to WebP, JPG, or PNG with quality and transparency support.",
     href: "/webp-heic-converter",
     category: "image",
     icon: RefreshCw,

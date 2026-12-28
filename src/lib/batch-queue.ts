@@ -1,7 +1,17 @@
 import JSZip from "jszip";
 import { ProcessingError, getErrorMessage } from "@/lib/processors/shared/errors";
-import { createBlob } from "@/lib/processors/shared/files";
+import { createBlob, formatFileSize } from "@/lib/processors/shared/files";
 import type { ProcessingResult, ToolUploadConfig } from "@/types/file-tool";
+
+export const MAX_BATCH_TOTAL_INPUT_BYTES = 250 * 1024 * 1024;
+export const MAX_BATCH_TOTAL_OUTPUT_BYTES = 500 * 1024 * 1024;
+export const MAX_BATCH_ZIP_INPUT_BYTES = 250 * 1024 * 1024;
+
+export interface BatchResourceLimits {
+  readonly maxTotalInputBytes?: number;
+  readonly maxTotalOutputBytes?: number;
+  readonly maxZipInputBytes?: number;
+}
 
 export type BatchItemStatus =
   | "queued"
@@ -20,6 +30,7 @@ export interface BatchQueueItem {
   readonly output: ProcessingResult | null;
   readonly outputFilename: string | null;
   readonly error: string | null;
+  readonly note?: string | null;
 }
 
 export interface BatchQueueSummary {
@@ -59,6 +70,7 @@ export interface BatchManifestEntry {
 }
 
 let itemCounter = 0;
+const activeBatchItemIds = new Set<string>();
 
 function generateStableItemId(): string {
   itemCounter += 1;
@@ -135,11 +147,19 @@ function isFileExtensionAllowed(
  */
 export function createBatchQueueItems(
   files: readonly File[],
-  uploadConfig?: ToolUploadConfig
+  uploadConfig?: ToolUploadConfig,
+  limits?: BatchResourceLimits
 ): BatchQueueItem[] {
-  return files.map((file) => {
+  const maxTotalInputBytes =
+    limits?.maxTotalInputBytes ?? MAX_BATCH_TOTAL_INPUT_BYTES;
+  const maxFiles = uploadConfig?.maxFiles;
+  let accumulatedInputBytes = 0;
+
+  return files.map((file, index) => {
     let validationError: string | null = null;
-    if (file.size === 0) {
+    if (maxFiles !== undefined && index >= maxFiles) {
+      validationError = `Batch limit: a maximum of ${maxFiles} files can be queued at once.`;
+    } else if (file.size === 0) {
       validationError = `"${file.name}" is empty (0 bytes).`;
     } else if (
       uploadConfig &&
@@ -149,6 +169,10 @@ export function createBatchQueueItems(
       validationError = `"${file.name}" exceeds the ${maxMb} MB limit.`;
     } else if (!isFileExtensionAllowed(file.name, uploadConfig)) {
       validationError = `"${file.name}" has an unsupported file extension.`;
+    } else if (accumulatedInputBytes + file.size > maxTotalInputBytes) {
+      validationError = `Batch input size limit (${formatFileSize(maxTotalInputBytes)}) would be exceeded by "${file.name}".`;
+    } else {
+      accumulatedInputBytes += file.size;
     }
 
     return {
@@ -161,6 +185,7 @@ export function createBatchQueueItems(
       output: null,
       outputFilename: null,
       error: validationError,
+      note: null,
     };
   });
 }
@@ -223,6 +248,7 @@ export function resetFailedItemsForRetry(
           output: null,
           outputFilename: null,
           error: null,
+          note: null,
         }
       : item
   );
@@ -239,15 +265,22 @@ export async function runBatchQueue(
     readonly signal?: AbortSignal;
     readonly isPaused?: () => boolean;
     readonly onItemsChange?: (items: BatchQueueItem[]) => void;
+    readonly maxTotalOutputBytes?: number;
   } = {}
 ): Promise<BatchQueueItem[]> {
   const concurrency = Math.max(1, Math.min(4, options.concurrency ?? 2));
+  const maxTotalOutputBytes =
+    options.maxTotalOutputBytes ?? MAX_BATCH_TOTAL_OUTPUT_BYTES;
   const items = initialItems.map((it) => ({ ...it }));
   const usedOutputNames = new Set<string>();
+  let accumulatedOutputBytes = 0;
 
   for (const existing of items) {
     if (existing.status === "completed" && existing.outputFilename) {
       usedOutputNames.add(existing.outputFilename.toLowerCase());
+    }
+    if (existing.status === "completed" && existing.output) {
+      accumulatedOutputBytes += existing.output.blob.size;
     }
   }
 
@@ -261,7 +294,10 @@ export async function runBatchQueue(
     while (nextCursor < items.length) {
       const idx = nextCursor;
       nextCursor += 1;
-      if (items[idx].status === "queued") {
+      if (
+        items[idx].status === "queued" &&
+        !activeBatchItemIds.has(items[idx].id)
+      ) {
         return idx;
       }
     }
@@ -279,6 +315,7 @@ export async function runBatchQueue(
       }
 
       const current = items[idx];
+      activeBatchItemIds.add(current.id);
       items[idx] = {
         ...current,
         status: "processing",
@@ -318,11 +355,29 @@ export async function runBatchQueue(
             outputFilename: null,
             error: "Cancelled by user.",
           };
+        } else if (
+          accumulatedOutputBytes + result.blob.size >
+          maxTotalOutputBytes
+        ) {
+          items[idx] = {
+            ...items[idx],
+            status: "failed",
+            progress: 0,
+            output: null,
+            outputFilename: null,
+            error: `Batch output size limit (${formatFileSize(maxTotalOutputBytes)}) exceeded by "${current.sourceFilename}".`,
+            note: null,
+          };
         } else {
           const uniqueOutName = ensureUniqueFilename(
             result.filename,
             usedOutputNames
           );
+          accumulatedOutputBytes += result.blob.size;
+          const resultNote =
+            "note" in result && typeof result.note === "string"
+              ? result.note
+              : null;
           items[idx] = {
             ...items[idx],
             status: "completed",
@@ -330,6 +385,7 @@ export async function runBatchQueue(
             output: { ...result, filename: uniqueOutName },
             outputFilename: uniqueOutName,
             error: null,
+            note: resultNote,
           };
         }
       } catch (err) {
@@ -353,6 +409,7 @@ export async function runBatchQueue(
           };
         }
       } finally {
+        activeBatchItemIds.delete(current.id);
         options.signal?.removeEventListener("abort", onOuterAbort);
         notify();
       }
@@ -385,7 +442,8 @@ export async function runBatchQueue(
 export async function buildBatchZipArchive(
   items: readonly BatchQueueItem[],
   zipBaseName = "kagojkit-batch",
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
+  limits?: BatchResourceLimits
 ): Promise<BatchZipArchiveResult> {
   const completedItems = items.filter(
     (it) => it.status === "completed" && it.output !== null
@@ -393,6 +451,18 @@ export async function buildBatchZipArchive(
   if (completedItems.length === 0) {
     throw new ProcessingError(
       "No completed outputs are available to package into a ZIP archive."
+    );
+  }
+
+  const maxZipInputBytes =
+    limits?.maxZipInputBytes ?? MAX_BATCH_ZIP_INPUT_BYTES;
+  const totalZipInputBytes = completedItems.reduce(
+    (sum, item) => sum + (item.output?.blob.size ?? 0),
+    0
+  );
+  if (totalZipInputBytes > maxZipInputBytes) {
+    throw new ProcessingError(
+      `ZIP archive input size (${formatFileSize(totalZipInputBytes)}) exceeds the ${formatFileSize(maxZipInputBytes)} limit.`
     );
   }
 

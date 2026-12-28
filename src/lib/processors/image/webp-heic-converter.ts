@@ -10,6 +10,7 @@ import { ProcessingError, getErrorMessage } from "@/lib/processors/shared/errors
 import {
   buildOutputFilename,
   sanitizeBaseName,
+  sanitizeDownloadFilename,
 } from "@/lib/processors/shared/files";
 import type { ProcessingResult } from "@/types/file-tool";
 
@@ -18,6 +19,7 @@ export type TargetImageFormat = "image/webp" | "image/jpeg" | "image/png";
 export interface WebpHeicConvertOptions {
   readonly outputFormat: TargetImageFormat;
   readonly quality: number;
+  readonly signal?: AbortSignal;
 }
 
 export interface WebpHeicConvertResult extends ProcessingResult {
@@ -202,6 +204,22 @@ export async function convertWebpOrHeicFile(
   if (file.size === 0) {
     throw new ProcessingError(`"${file.name}" is empty (0 bytes).`);
   }
+  if (!isSupportedWebpHeicInput(file)) {
+    throw new ProcessingError(
+      `"${file.name}" is not a supported JPG, PNG, WebP, or HEIC/HEIF image.`
+    );
+  }
+  if (!isTargetImageFormat(options.outputFormat)) {
+    throw new ProcessingError(
+      `Unsupported target format "${String(options.outputFormat)}".`
+    );
+  }
+  if (!Number.isFinite(options.quality)) {
+    throw new ProcessingError("Image quality must be a finite number.");
+  }
+  if (options.signal?.aborted) {
+    throw new ProcessingError("Image conversion cancelled.");
+  }
 
   const originalFormat = detectSourceFormatLabel(file);
   let decoded;
@@ -210,8 +228,17 @@ export async function convertWebpOrHeicFile(
     // Prefer native HEIC decoding (macOS/iOS Safari) to avoid unnecessary WASM memory overhead.
     try {
       decoded = await decodeImageFile(file);
-    } catch {
+    } catch (err) {
+      if (err instanceof ProcessingError && options.signal?.aborted) {
+        throw err;
+      }
+      if (options.signal?.aborted) {
+        throw new ProcessingError("Image conversion cancelled.");
+      }
       const pngBlob = await decodeHeicToBlob(file);
+      if (options.signal?.aborted) {
+        throw new ProcessingError("Image conversion cancelled.");
+      }
       const decodableFile = new File([pngBlob], `${file.name}.png`, {
         type: "image/png",
       });
@@ -225,6 +252,9 @@ export async function convertWebpOrHeicFile(
   canvas.height = Math.max(1, decoded.height);
 
   try {
+    if (options.signal?.aborted) {
+      throw new ProcessingError("Image conversion cancelled.");
+    }
     const ctx = canvas.getContext("2d");
     if (!ctx) {
       throw new ProcessingError("Canvas 2D context is unavailable.");
@@ -243,6 +273,9 @@ export async function convertWebpOrHeicFile(
         : Math.min(1, Math.max(0.1, options.quality));
 
     const blob = await canvasToBlob(canvas, options.outputFormat, quality);
+    if (options.signal?.aborted) {
+      throw new ProcessingError("Image conversion cancelled.");
+    }
     if (blob.type && blob.type !== options.outputFormat) {
       throw new ProcessingError(
         `This browser does not support encoding "${options.outputFormat}" images.`
@@ -292,9 +325,15 @@ export async function createZipFromBatchResults(
   const usedNames = new Set<string>();
 
   for (const item of successfulItems) {
+    const safeZipName = item.zipFilename
+      ? sanitizeDownloadFilename(
+          item.zipFilename,
+          `${sanitizeBaseName(item.sourceName)}-converted.${FORMAT_EXT[targetFormat]}`
+        )
+      : null;
     const entryName =
-      item.zipFilename && !usedNames.has(item.zipFilename.toLowerCase())
-        ? (usedNames.add(item.zipFilename.toLowerCase()), item.zipFilename)
+      safeZipName && !usedNames.has(safeZipName.toLowerCase())
+        ? (usedNames.add(safeZipName.toLowerCase()), safeZipName)
         : buildUniqueBatchOutputFilename(
             item.sourceName,
             targetFormat,
@@ -342,12 +381,18 @@ export async function convertWebpOrHeicBatch(
       `You can convert up to ${options.maxFiles} files in one batch.`
     );
   }
+  if (options.signal?.aborted) {
+    throw new ProcessingError("Batch conversion cancelled.");
+  }
 
   const convertSingle = options.convertFile ?? convertWebpOrHeicFile;
   const usedNames = new Set<string>();
   const items: BatchItemResult[] = [];
 
   for (let i = 0; i < files.length; i += 1) {
+    if (options.signal?.aborted) {
+      throw new ProcessingError("Batch conversion cancelled.");
+    }
     const file = files[i];
     const id = `${i}-${file.name}`;
     options.onProgress?.({
@@ -374,6 +419,7 @@ export async function convertWebpOrHeicBatch(
       const result = await convertSingle(file, {
         outputFormat: options.outputFormat,
         quality: options.quality,
+        signal: options.signal,
       });
 
       const uniqueName = buildUniqueBatchOutputFilename(
@@ -394,6 +440,9 @@ export async function convertWebpOrHeicBatch(
         zipFilename: uniqueName,
       });
     } catch (error) {
+      if (options.signal?.aborted) {
+        throw new ProcessingError("Batch conversion cancelled.");
+      }
       items.push({
         id,
         sourceName: file.name,

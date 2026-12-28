@@ -16,8 +16,11 @@ import {
   type ConvertImageFormat,
 } from "@/lib/processors/image/image-converter";
 import {
+  assertResizeTargetReached,
   resizeImageToKb,
+  validateResizeImageKbOptions,
   type ResizeImageFormat,
+  type ResizeImageKbOptions,
   type ResizeImageKbResult,
 } from "@/lib/processors/image/resize-image-kb";
 import { decodeImageFile } from "@/lib/processors/shared/canvas";
@@ -62,6 +65,7 @@ export function ResizeImageKbWorkspace({
   toolName,
   uploadConfig,
 }: ImageWorkspaceProps) {
+  const [workMode, setWorkMode] = useState<WorkspaceProcessMode>("single");
   const [selectedFiles, setSelectedFiles] = useState<SelectedFileItem[]>([]);
   const [originalDims, setOriginalDims] = useState<{
     width: number;
@@ -117,6 +121,52 @@ export function ResizeImageKbWorkspace({
   const isProcessing = processingState === "processing";
   const targetKb = sizeUnit === "MB" ? targetValue * 1024 : targetValue;
 
+  const singleFileConfig: ToolUploadConfig = {
+    ...uploadConfig,
+    multiple: false,
+    inputGuidance:
+      "Accepted formats: JPG, PNG, WebP up to 20 MB. Switch to Batch Queue for multiple files.",
+  };
+
+  const buildResizeOptions = (
+    signal?: AbortSignal,
+    onProgress?: (percent: number) => void
+  ): ResizeImageKbOptions => {
+    const parsedW = Number(customWidth);
+    const parsedH = Number(customHeight);
+    return {
+      targetKb,
+      outputFormat,
+      targetWidth:
+        Number.isFinite(parsedW) && parsedW > 0 ? parsedW : undefined,
+      targetHeight:
+        Number.isFinite(parsedH) && parsedH > 0 ? parsedH : undefined,
+      maxQuality,
+      preserveAspect,
+      signal,
+      onProgress,
+    };
+  };
+
+  const validateBatchSettings = (): string | null => {
+    try {
+      validateResizeImageKbOptions({ targetKb, outputFormat, maxQuality });
+    } catch (error) {
+      return getErrorMessage(error, "Invalid resize settings.");
+    }
+    for (const [label, raw] of [
+      ["Max width", customWidth],
+      ["Max height", customHeight],
+    ] as const) {
+      if (raw.trim() === "") continue;
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 8000) {
+        return `${label} must be a number between 1 and 8000 px.`;
+      }
+    }
+    return null;
+  };
+
   const handleFilesChange = (nextFiles: SelectedFileItem[]) => {
     setSelectedFiles(nextFiles);
     setLastResult(null);
@@ -170,22 +220,22 @@ export function ResizeImageKbWorkspace({
     setStatusMessage(`Compressing ${sourceFile.name} locally...`);
 
     try {
-      const parsedW = Number(customWidth);
-      const parsedH = Number(customHeight);
-      const output = await resizeImageToKb(sourceFile, {
-        targetKb,
-        outputFormat,
-        targetWidth:
-          Number.isFinite(parsedW) && parsedW > 0 ? parsedW : undefined,
-        targetHeight:
-          Number.isFinite(parsedH) && parsedH > 0 ? parsedH : undefined,
-        maxQuality,
-      });
-      setLastResult(output);
-      setProcessingState("success");
-      setStatusMessage(
-        `Ready: ${output.filename} (${formatFileSize(output.actualBytes)})`
+      const output = await resizeImageToKb(
+        sourceFile,
+        buildResizeOptions()
       );
+      setLastResult(output);
+      if (output.targetReached) {
+        setProcessingState("success");
+        setStatusMessage(
+          `Ready: ${output.filename} (${formatFileSize(output.actualBytes)})`
+        );
+      } else {
+        setProcessingState("error");
+        setStatusMessage(
+          `Target not reached: output is ${formatFileSize(output.actualBytes)} (target ${formatFileSize(output.targetBytes)}).`
+        );
+      }
     } catch (error) {
       setLastResult(null);
       setProcessingState("error");
@@ -195,35 +245,7 @@ export function ResizeImageKbWorkspace({
     }
   };
 
-  return (
-    <section
-      aria-label={`${toolName} workspace`}
-      className="space-y-6 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-8"
-    >
-      <FileUploadZone
-        config={uploadConfig}
-        files={selectedFiles}
-        onFilesChange={handleFilesChange}
-        disabled={isProcessing}
-      />
-
-      {sourceFile && originalDims ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-xs text-muted-foreground sm:text-sm">
-          <span>
-            Original size:{" "}
-            <strong className="text-foreground">
-              {formatFileSize(sourceFile.size)}
-            </strong>
-          </span>
-          <span>
-            Dimensions:{" "}
-            <strong className="text-foreground">
-              {originalDims.width} × {originalDims.height} px
-            </strong>
-          </span>
-        </div>
-      ) : null}
-
+  const renderSettings = (disabled: boolean) => (
       <div className="space-y-4 rounded-xl border border-border bg-background p-4">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-medium text-muted-foreground">
@@ -233,7 +255,7 @@ export function ResizeImageKbWorkspace({
             <button
               key={preset}
               type="button"
-              disabled={isProcessing}
+              disabled={disabled}
               onClick={() => {
                 setSizeUnit("KB");
                 setTargetValue(preset);
@@ -264,14 +286,14 @@ export function ResizeImageKbWorkspace({
                 step="any"
                 min={sizeUnit === "KB" ? 5 : 0.05}
                 value={targetValue}
-                disabled={isProcessing}
+                disabled={disabled}
                 onChange={(e) => setTargetValue(Number(e.target.value) || 50)}
                 className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
               <select
                 aria-label="Target size unit"
                 value={sizeUnit}
-                disabled={isProcessing}
+                disabled={disabled}
                 onChange={(e) => setSizeUnit(e.target.value as "KB" | "MB")}
                 className="h-10 w-24 shrink-0 rounded-lg border border-input bg-card px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
@@ -291,7 +313,7 @@ export function ResizeImageKbWorkspace({
             <select
               id="resize-format"
               value={outputFormat}
-              disabled={isProcessing}
+              disabled={disabled}
               onChange={(e) =>
                 setOutputFormat(e.target.value as ResizeImageFormat)
               }
@@ -322,7 +344,7 @@ export function ResizeImageKbWorkspace({
                 max={0.98}
                 step={0.02}
                 value={maxQuality}
-                disabled={isProcessing}
+                disabled={disabled}
                 onChange={(e) => setMaxQuality(Number(e.target.value))}
                 className="h-10 w-full accent-primary"
               />
@@ -342,7 +364,7 @@ export function ResizeImageKbWorkspace({
               min={16}
               max={8000}
               value={customWidth}
-              disabled={isProcessing}
+              disabled={disabled}
               onChange={(e) => handleWidthChange(e.target.value)}
               placeholder="Auto"
               className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -362,7 +384,7 @@ export function ResizeImageKbWorkspace({
               min={16}
               max={8000}
               value={customHeight}
-              disabled={isProcessing}
+              disabled={disabled}
               onChange={(e) => handleHeightChange(e.target.value)}
               placeholder="Auto"
               className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -374,7 +396,7 @@ export function ResizeImageKbWorkspace({
               <input
                 type="checkbox"
                 checked={preserveAspect}
-                disabled={isProcessing}
+                disabled={disabled}
                 onChange={(e) => setPreserveAspect(e.target.checked)}
                 className="h-4 w-4 accent-primary"
               />
@@ -383,6 +405,68 @@ export function ResizeImageKbWorkspace({
           </div>
         </div>
       </div>
+  );
+
+  return (
+    <section
+      aria-label={`${toolName} workspace`}
+      className="space-y-6 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-8"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <BatchModeSwitch
+          toolName={toolName}
+          mode={workMode}
+          onChange={setWorkMode}
+          disabled={isProcessing}
+        />
+      </div>
+
+      {workMode === "batch" ? (
+        <BatchQueueWorkspace
+          toolName={toolName}
+          zipBaseName="kagojkit-resized-images"
+          uploadConfig={uploadConfig}
+          concurrency={1}
+          renderOptionsPanel={renderSettings}
+          validateBeforeStart={validateBatchSettings}
+          processFile={async (file, { signal, reportProgress }) => {
+            reportProgress(5);
+            const output = await resizeImageToKb(
+              file,
+              buildResizeOptions(signal, reportProgress)
+            );
+            assertResizeTargetReached(output);
+            reportProgress(100);
+            return output;
+          }}
+        />
+      ) : (
+        <>
+      <FileUploadZone
+        config={singleFileConfig}
+        files={selectedFiles}
+        onFilesChange={handleFilesChange}
+        disabled={isProcessing}
+      />
+
+      {sourceFile && originalDims ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/50 px-4 py-2.5 text-xs text-muted-foreground sm:text-sm">
+          <span>
+            Original size:{" "}
+            <strong className="text-foreground">
+              {formatFileSize(sourceFile.size)}
+            </strong>
+          </span>
+          <span>
+            Dimensions:{" "}
+            <strong className="text-foreground">
+              {originalDims.width} × {originalDims.height} px
+            </strong>
+          </span>
+        </div>
+      ) : null}
+
+{renderSettings(isProcessing)}
 
       <div className="flex flex-wrap items-center gap-3">
         <button
@@ -486,6 +570,8 @@ export function ResizeImageKbWorkspace({
           </div>
         </div>
       ) : null}
+        </>
+      )}
     </section>
   );
 }

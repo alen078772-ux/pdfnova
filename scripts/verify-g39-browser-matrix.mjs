@@ -97,13 +97,17 @@ async function buildFixtures() {
   const pdfB = path.join(FIXTURES_DIR, "sample-b.pdf");
   const pngA = path.join(FIXTURES_DIR, "photo-a.png");
   const pngUnicode = path.join(FIXTURES_DIR, "ছবি-এক.png");
+  const corruptJpg = path.join(FIXTURES_DIR, "corrupt.jpg");
+  const corruptWebp = path.join(FIXTURES_DIR, "corrupt.webp");
 
   fs.writeFileSync(pdfA, await makePdf(["KagojKit G39 Fixture A", "Browser Compatibility Test"]));
   fs.writeFileSync(pdfB, await makePdf(["KagojKit G39 Fixture B", "Second document for merge"]));
   fs.writeFileSync(pngA, makeSolidPng(160, 120, 40, 120, 210));
   fs.writeFileSync(pngUnicode, makeSolidPng(160, 120, 210, 80, 60));
+  fs.writeFileSync(corruptJpg, Buffer.from("not-a-real-jpeg"));
+  fs.writeFileSync(corruptWebp, Buffer.from("not-a-real-webp"));
 
-  return { pdfA, pdfB, pngA, pngUnicode };
+  return { pdfA, pdfB, pngA, pngUnicode, corruptJpg, corruptWebp };
 }
 
 async function waitForHttp(url, timeoutMs = 30000) {
@@ -116,6 +120,15 @@ async function waitForHttp(url, timeoutMs = 30000) {
     await sleep(250);
   }
   throw new Error(`Timed out waiting for ${url}`);
+}
+
+function kindOfBuffer(buf) {
+  if (buf.subarray(0, 5).toString("ascii") === "%PDF-") return "pdf";
+  if (buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04) return "zip";
+  if (buf.length >= 12 && buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP") return "webp";
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "jpeg";
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "png";
+  return "other";
 }
 
 async function inspectDownload(dl) {
@@ -131,14 +144,14 @@ async function inspectDownload(dl) {
     info.kind = "zip";
     const zip = await JSZip.loadAsync(buf);
     info.entries = Object.keys(zip.files);
-  } else if (buf.length >= 12 && buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP") {
-    info.kind = "webp";
-  } else if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-    info.kind = "jpeg";
-  } else if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
-    info.kind = "png";
+    info.entryKinds = {};
+    for (const name of info.entries) {
+      if (zip.files[name].dir) continue;
+      const data = await zip.file(name).async("nodebuffer");
+      info.entryKinds[name] = kindOfBuffer(data);
+    }
   } else {
-    info.kind = "other";
+    info.kind = kindOfBuffer(buf);
   }
   return info;
 }
@@ -302,6 +315,68 @@ async function runWebkitCompat(fixtures) {
       output: hInfo,
     };
 
+    // 5a. Resize Image to KB batch with partial failure + ZIP
+    await page.goto(`${BASE_URL}/resize-image-kb`, { waitUntil: "networkidle" });
+    await page.getByRole("tab", { name: /Batch/i }).click();
+    await page.locator('input[type="file"]').first().setInputFiles([
+      fixtures.pngA,
+      fixtures.pngUnicode,
+      fixtures.corruptJpg,
+    ]);
+    await page.getByRole("button", { name: /Start Batch/i }).click();
+    const wkResizeZipBtn = page.getByRole("button", { name: /Download All as ZIP \(2\)/i });
+    await wkResizeZipBtn.waitFor({ state: "visible", timeout: 30000 });
+    const wkResizeFailed = await page
+      .locator('[role="status"]')
+      .filter({ hasText: /Failed: 1/ })
+      .count();
+    const [wkResizeDl] = await Promise.all([
+      page.waitForEvent("download", { timeout: 20000 }),
+      wkResizeZipBtn.click(),
+    ]);
+    const wkResizeInfo = await inspectDownload(wkResizeDl);
+    const wkResizeEntries = Object.entries(wkResizeInfo.entryKinds || {})
+      .filter(([name]) => name.toLowerCase().endsWith(".jpg"));
+    result.flows.resizeImageKbBatch = {
+      ok:
+        wkResizeFailed === 1 &&
+        wkResizeInfo.kind === "zip" &&
+        wkResizeEntries.length === 2 &&
+        wkResizeEntries.every(([, kind]) => kind === "jpeg"),
+      output: wkResizeInfo,
+    };
+
+    // 5b. WebP / HEIC Converter batch with partial failure + ZIP
+    await page.goto(`${BASE_URL}/webp-heic-converter`, { waitUntil: "networkidle" });
+    await page.getByRole("tab", { name: /Batch/i }).click();
+    await page.locator('input[type="file"]').first().setInputFiles([
+      fixtures.pngA,
+      fixtures.pngUnicode,
+      fixtures.corruptWebp,
+    ]);
+    await page.getByRole("button", { name: /Start Batch/i }).click();
+    const wkWebpZipBtn = page.getByRole("button", { name: /Download All as ZIP \(2\)/i });
+    await wkWebpZipBtn.waitFor({ state: "visible", timeout: 30000 });
+    const wkWebpFailed = await page
+      .locator('[role="status"]')
+      .filter({ hasText: /Failed: 1/ })
+      .count();
+    const [wkWebpDl] = await Promise.all([
+      page.waitForEvent("download", { timeout: 20000 }),
+      wkWebpZipBtn.click(),
+    ]);
+    const wkWebpInfo = await inspectDownload(wkWebpDl);
+    const wkWebpEntries = Object.entries(wkWebpInfo.entryKinds || {})
+      .filter(([name]) => name.toLowerCase().endsWith(".webp"));
+    result.flows.webpHeicConverterBatch = {
+      ok:
+        wkWebpFailed === 1 &&
+        wkWebpInfo.kind === "zip" &&
+        wkWebpEntries.length === 2 &&
+        wkWebpEntries.every(([, kind]) => kind === "webp"),
+      output: wkWebpInfo,
+    };
+
     // 6. Sign PDF 1-click auto-download
     await page.goto(`${BASE_URL}/sign-pdf`, { waitUntil: "networkidle" });
     await page.locator('input[type="file"]').first().setInputFiles(fixtures.pdfA);
@@ -438,6 +513,93 @@ async function runChromeResponsiveAndDownloadRegression(fixtures) {
       output: zipInfo,
     };
 
+    const imageBatchFlows = {};
+    await dPage.goto(`${BASE_URL}/resize-image-kb`, { waitUntil: "networkidle" });
+    await dPage.getByRole("tab", { name: /Batch/i }).click();
+    await dPage.locator('input[type="file"]').first().setInputFiles([
+      fixtures.pngA,
+      fixtures.pngUnicode,
+      fixtures.corruptJpg,
+    ]);
+    await dPage.getByRole("button", { name: /Start Batch/i }).click();
+    const resizeZipBtn = dPage.getByRole("button", { name: /Download All as ZIP \(2\)/i });
+    await resizeZipBtn.waitFor({ state: "visible", timeout: 30000 });
+    const resizeFailedStatus = await dPage
+      .locator('[role="status"]')
+      .filter({ hasText: /Failed: 1/ })
+      .count();
+    const resizeSaveBtn = dPage.getByRole("button", { name: /^Download .*\.jpg$/i }).first();
+    await resizeSaveBtn.waitFor({ state: "visible", timeout: 15000 });
+    const [resizeSingleDl] = await Promise.all([
+      dPage.waitForEvent("download", { timeout: 15000 }),
+      resizeSaveBtn.click(),
+    ]);
+    const resizeSingleInfo = await inspectDownload(resizeSingleDl);
+    const [resizeZipDl] = await Promise.all([
+      dPage.waitForEvent("download", { timeout: 20000 }),
+      resizeZipBtn.click(),
+    ]);
+    const resizeZipInfo = await inspectDownload(resizeZipDl);
+    const resizeImageEntries = Object.entries(resizeZipInfo.entryKinds || {})
+      .filter(([name]) => name.toLowerCase().endsWith(".jpg"));
+    imageBatchFlows.resizeImageKb = {
+      ok:
+        resizeFailedStatus === 1 &&
+        resizeSingleInfo.kind === "jpeg" &&
+        resizeZipInfo.kind === "zip" &&
+        resizeImageEntries.length === 2 &&
+        resizeImageEntries.every(([, kind]) => kind === "jpeg") &&
+        (resizeZipInfo.entries || []).includes("batch-manifest.json") &&
+        (resizeZipInfo.entries || []).includes("batch-manifest.txt"),
+      partialFailureVisible: resizeFailedStatus === 1,
+      singleDownload: resizeSingleInfo,
+      zip: resizeZipInfo,
+    };
+
+    await dPage.goto(`${BASE_URL}/webp-heic-converter`, { waitUntil: "networkidle" });
+    await dPage.getByRole("tab", { name: /Batch/i }).click();
+    await dPage.locator('input[type="file"]').first().setInputFiles([
+      fixtures.pngA,
+      fixtures.pngUnicode,
+      fixtures.corruptWebp,
+    ]);
+    await dPage.getByRole("button", { name: /Start Batch/i }).click();
+    const webpZipBtn = dPage.getByRole("button", { name: /Download All as ZIP \(2\)/i });
+    await webpZipBtn.waitFor({ state: "visible", timeout: 30000 });
+    const webpFailedStatus = await dPage
+      .locator('[role="status"]')
+      .filter({ hasText: /Failed: 1/ })
+      .count();
+    const webpSaveBtn = dPage.getByRole("button", { name: /^Download .*\.webp$/i }).first();
+    await webpSaveBtn.waitFor({ state: "visible", timeout: 15000 });
+    const [webpSingleDl] = await Promise.all([
+      dPage.waitForEvent("download", { timeout: 15000 }),
+      webpSaveBtn.click(),
+    ]);
+    const webpSingleInfo = await inspectDownload(webpSingleDl);
+    const [webpZipDl] = await Promise.all([
+      dPage.waitForEvent("download", { timeout: 20000 }),
+      webpZipBtn.click(),
+    ]);
+    const webpZipInfo = await inspectDownload(webpZipDl);
+    const webpImageEntries = Object.entries(webpZipInfo.entryKinds || {})
+      .filter(([name]) => name.toLowerCase().endsWith(".webp"));
+    imageBatchFlows.webpHeicConverter = {
+      ok:
+        webpFailedStatus === 1 &&
+        webpSingleInfo.kind === "webp" &&
+        webpZipInfo.kind === "zip" &&
+        webpImageEntries.length === 2 &&
+        webpImageEntries.every(([, kind]) => kind === "webp") &&
+        (webpZipInfo.entries || []).includes("batch-manifest.json") &&
+        (webpZipInfo.entries || []).includes("batch-manifest.txt"),
+      partialFailureVisible: webpFailedStatus === 1,
+      singleDownload: webpSingleInfo,
+      zip: webpZipInfo,
+    };
+
+    downloadRegression.imageBatchFlows = imageBatchFlows;
+
     await dCtx.close();
 
     // --- Responsive Matrix (7 breakpoints x 9 routes) ---
@@ -563,6 +725,7 @@ async function main() {
       webkit,
       edge,
       downloadRegression: chrome.downloadRegression,
+      imageBatchFlows: chrome.downloadRegression.imageBatchFlows,
       chromePrivacy: {
         externalRequests: chrome.externalRequests.length,
         nonGetRequests: chrome.nonGetRequests.length,
@@ -583,6 +746,9 @@ async function main() {
       webkitErrors: { ext: webkit.externalRequests.length, nonGet: webkit.nonGetRequests.length, console: webkit.consoleErrors.length, page: webkit.pageErrors.length },
       edgeFlows: edge.available ? Object.fromEntries(Object.entries(edge.flows).map(([k, v]) => [k, v.ok])) : false,
       downloadRegression: chrome.downloadRegression,
+      imageBatchFlows: Object.fromEntries(
+        Object.entries(chrome.downloadRegression.imageBatchFlows || {}).map(([k, v]) => [k, v.ok])
+      ),
       overflowFailures,
       totalResponsiveChecks: report.responsive.totalChecks,
     }, null, 2));
