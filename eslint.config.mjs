@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     "public/pdf.worker.min.mjs",
     "public/tesseract/**",
+    "scripts/__g665_static/**",
+    "scripts/__debug_upload.mjs",
   ]),
 ]);
 
