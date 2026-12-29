@@ -793,6 +793,7 @@ export function RedactPdfWorkspace({
             ) : pagePreviewUrl ? (
               <div
                 ref={stageRef}
+                data-testid="redaction-stage"
                 onPointerDown={handleStagePointerDown}
                 onPointerMove={handleStagePointerMove}
                 onPointerUp={handleStagePointerUp}
