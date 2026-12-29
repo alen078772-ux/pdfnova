@@ -1,5 +1,4 @@
-import { PDFDocument, PDFName } from "pdf-lib";
-import { ProcessingError } from "@/lib/processors/shared/errors";
+import { PDFDocument, PDFName, PDFArray } from "pdf-lib";import { ProcessingError } from "@/lib/processors/shared/errors";
 import {
   buildOutputFilename,
   createBlob,
@@ -7,7 +6,7 @@ import {
 } from "@/lib/processors/shared/files";
 import { loadPdfDocument } from "@/lib/processors/shared/pdf";
 import { getPdfJs } from "@/lib/processors/pdf/pdfjs";
-import { decodeSignatureDataUrl } from "@/lib/processors/pdf/sign-pdf";
+import { canvasToBlob } from "@/lib/processors/shared/canvas";
 import type { ProcessingResult } from "@/types/file-tool";
 
 export type RedactionFillStyle = "black" | "white";
@@ -54,7 +53,7 @@ const MAX_LABEL_LENGTH = 32;
 export const REDACT_PDF_DISCLOSURE: readonly string[] = [
   "Redacted pages are rasterized locally into pixels with redaction regions burned in, then rebuilt into a fresh PDF page with zero original text, vector streams, annotations, or form fields.",
   "Because affected pages are flattened to high-resolution images, text on redacted pages is no longer selectable or searchable.",
-  "Unaffected pages are preserved as-is; document-level Info metadata is cleared by default when clearMetadata is enabled.",
+  "Unaffected pages are copied without source annotations or document-level attachments; document Info and XMP metadata are always stripped for the redacted output.",
 ];
 
 /**
@@ -251,8 +250,8 @@ export const renderRedactedPageViaPdfJs: PageRasterizer = async ({
         }
       }
 
-      const dataUrl = canvas.toDataURL("image/png");
-      const { bytes: pngBytes } = decodeSignatureDataUrl(dataUrl);
+      const pngBlob = await canvasToBlob(canvas, "image/png");
+      const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
 
       return {
         pngBytes,
@@ -316,16 +315,13 @@ export async function redactPdfBytes(
 
   // Build a completely fresh output PDF so affected pages carry zero source objects, streams, annotations, or forms
   const outDoc = await PDFDocument.create();
-
-  if (options.clearMetadata !== false) {
-    outDoc.setTitle("");
-    outDoc.setAuthor("");
-    outDoc.setSubject("");
-    outDoc.setKeywords([]);
-    outDoc.setCreator("KagojKit");
-    outDoc.setProducer("KagojKit");
-    outDoc.catalog.delete(PDFName.of("Metadata"));
-  }
+  outDoc.setTitle("");
+  outDoc.setAuthor("");
+  outDoc.setSubject("");
+  outDoc.setKeywords([]);
+  outDoc.setCreator("KagojKit");
+  outDoc.setProducer("KagojKit");
+  outDoc.catalog.delete(PDFName.of("Metadata"));
 
   const renderScale = options.renderScale ?? REDACTION_RENDER_SCALE;
 
@@ -338,11 +334,23 @@ export async function redactPdfBytes(
         regions: pageRegions,
         renderScale,
       });
+      if (
+        !rasterized ||
+        !Number.isFinite(rasterized.visualWidthPt) ||
+        !Number.isFinite(rasterized.visualHeightPt) ||
+        rasterized.visualWidthPt <= 0 ||
+        rasterized.visualHeightPt <= 0 ||
+        rasterized.pngBytes.length === 0
+      ) {
+        throw new ProcessingError("Redaction rasterization returned invalid page data.");
+      }
       const embedded = await outDoc.embedPng(rasterized.pngBytes);
       const outPage = outDoc.addPage([
         rasterized.visualWidthPt,
         rasterized.visualHeightPt,
       ]);
+      outPage.node.delete(PDFName.of("Annots"));
+      outPage.node.delete(PDFName.of("Metadata"));
       outPage.drawImage(embedded, {
         x: 0,
         y: 0,
@@ -350,7 +358,36 @@ export async function redactPdfBytes(
         height: rasterized.visualHeightPt,
       });
     } else {
+      const srcPage = srcDoc.getPage(i);
+      // Strip source page-level sensitive structures before copying so their
+      // referenced objects are not carried into the fresh output PDF.
+      for (const key of [
+        "Annots",
+        "Metadata",
+        "PieceInfo",
+        "Thumb",
+        "B",
+        "StructParents",
+        "Tabs",
+        "AA",
+        "OpenAction",
+        "PresSteps",
+        "LastModified",
+      ]) {
+        srcPage.node.delete(PDFName.of(key));
+      }
       const [copied] = await outDoc.copyPages(srcDoc, [i]);
+      copied.node.delete(PDFName.of("Annots"));
+      copied.node.delete(PDFName.of("Metadata"));
+      copied.node.delete(PDFName.of("PieceInfo"));
+      copied.node.delete(PDFName.of("Thumb"));
+      copied.node.delete(PDFName.of("B"));
+      copied.node.delete(PDFName.of("StructParents"));
+      copied.node.delete(PDFName.of("Tabs"));
+      copied.node.delete(PDFName.of("AA"));
+      copied.node.delete(PDFName.of("OpenAction"));
+      copied.node.delete(PDFName.of("PresSteps"));
+      copied.node.delete(PDFName.of("LastModified"));
       outDoc.addPage(copied);
     }
   }
@@ -366,6 +403,31 @@ export async function redactPdfBytes(
     throw new ProcessingError(
       "Redacted PDF verification failed: page count mismatch."
     );
+  }
+
+  const rawOutput = new TextDecoder("latin1").decode(outBytes);
+  const forbiddenObjectKeys = ["/AcroForm", "/Names", "/Outlines", "/OpenAction", "/AA", "/Metadata"];
+  for (const key of forbiddenObjectKeys) {
+    if (rawOutput.includes(key)) {
+      // Names can legitimately appear in "names" words; only catalog-level document keys are checked via object key patterns.
+      if (key !== "/Names" || rawOutput.includes("/Names <<")) {
+        throw new ProcessingError(`Redacted PDF verification failed: forbidden document structure ${key}.`);
+      }
+    }
+  }
+
+  for (let i = 0; i < verifiedDoc.getPageCount(); i += 1) {
+    const page = verifiedDoc.getPage(i);
+    const annots = page.node.get(PDFName.of("Annots"));
+    if (annots instanceof PDFArray && annots.size() > 0) {
+      throw new ProcessingError(`Redacted PDF verification failed: annotations remain on page ${i + 1}.`);
+    }
+    if (annots && !(annots instanceof PDFArray)) {
+      throw new ProcessingError(`Redacted PDF verification failed: annotations remain on page ${i + 1}.`);
+    }
+    if (page.node.get(PDFName.of("Metadata"))) {
+      throw new ProcessingError(`Redacted PDF verification failed: page metadata remains on page ${i + 1}.`);
+    }
   }
 
   return {

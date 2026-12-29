@@ -83,7 +83,7 @@ function generateStableItemId(): string {
  */
 function sanitizeFilename(desiredFilename: string): string {
   let name = desiredFilename
-    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\u200e\u200f]/g, "")
     .replace(/\\/g, "/")
     .trim();
   name = name.replace(/^[A-Za-z]:/, "");
@@ -91,7 +91,12 @@ function sanitizeFilename(desiredFilename: string): string {
   if (slashIndex >= 0) {
     name = name.slice(slashIndex + 1);
   }
+  name = name.replace(/[<>:"|?*]/g, "_");
   name = name.replace(/^\.+/, "").trim();
+  name = name.replace(/[. ]+$/g, "").trim();
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(name.replace(/\.[^.]*$/, ""))) {
+    name = `_${name}`;
+  }
   return name || "output.bin";
 }
 
@@ -319,7 +324,7 @@ export async function runBatchQueue(
       items[idx] = {
         ...current,
         status: "processing",
-        progress: 5,
+        progress: 0,
         error: null,
       };
       notify();
@@ -337,9 +342,12 @@ export async function runBatchQueue(
           signal: controller.signal,
           reportProgress: (pct) => {
             if (items[idx].status === "processing") {
+              const safe = Number.isFinite(pct)
+                ? Math.max(0, Math.min(100, Math.round(pct)))
+                : 0;
               items[idx] = {
                 ...items[idx],
-                progress: Math.max(5, Math.min(99, Math.round(pct))),
+                progress: safe,
               };
               notify();
             }
@@ -482,7 +490,7 @@ export async function buildBatchZipArchive(
       const bytes = new Uint8Array(await item.output.blob.arrayBuffer());
       zip.file(safeName, bytes);
       manifestEntries.push({
-        sourceFilename: item.sourceFilename,
+        sourceFilename: sanitizeFilename(item.sourceFilename),
         outputFilename: safeName,
         status: item.status,
         sizeBytes: item.sizeBytes,
@@ -490,11 +498,11 @@ export async function buildBatchZipArchive(
       });
     } else {
       manifestEntries.push({
-        sourceFilename: item.sourceFilename,
+        sourceFilename: sanitizeFilename(item.sourceFilename),
         outputFilename: null,
         status: item.status,
         sizeBytes: item.sizeBytes,
-        error: item.error,
+        error: item.error ? item.error.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").slice(0, 500) : null,
       });
     }
     onProgress?.(10 + Math.round(((i + 1) / items.length) * 50));

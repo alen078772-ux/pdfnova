@@ -94,6 +94,7 @@ export interface BatchQueueWorkspaceProps {
   readonly renderOptionsPanel?: (disabled: boolean) => ReactNode;
   readonly validateBeforeStart?: () => string | null;
   readonly concurrency?: number;
+  readonly onRunningChange?: (running: boolean) => void;
 }
 
 export function BatchQueueWorkspace({
@@ -104,6 +105,7 @@ export function BatchQueueWorkspace({
   renderOptionsPanel,
   validateBeforeStart,
   concurrency = 2,
+  onRunningChange,
 }: BatchQueueWorkspaceProps) {
   const inputId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -112,6 +114,7 @@ export function BatchQueueWorkspace({
   const dragDepthRef = useRef(0);
   const [isRunning, setIsRunning] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
   const [zipProgress, setZipProgress] = useState<number | null>(null);
   const [batchError, setBatchError] = useState<string | null>(null);
 
@@ -120,6 +123,10 @@ export function BatchQueueWorkspace({
   const isRunningRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const pendingDownloadsRef = useRef<Map<string, number>>(new Map());
+  const zipTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
+  const runIdRef = useRef(0);
+  const isCancellingRef = useRef(false);
 
   const scheduleUrlRevocation = useCallback((url: string, delayMs = 10_000) => {
     const timer = window.setTimeout(() => {
@@ -127,6 +134,13 @@ export function BatchQueueWorkspace({
       URL.revokeObjectURL(url);
     }, delayMs);
     pendingDownloadsRef.current.set(url, timer);
+  }, []);
+
+  const commitItems = useCallback((next: BatchQueueItem[]) => {
+    itemsRef.current = next;
+    if (mountedRef.current) {
+      setItems(next);
+    }
   }, []);
 
   useEffect(() => {
@@ -138,14 +152,20 @@ export function BatchQueueWorkspace({
   }, [isPaused]);
 
   useEffect(() => {
+    mountedRef.current = true;
     const pendingDownloads = pendingDownloadsRef.current;
     return () => {
+      mountedRef.current = false;
       abortControllerRef.current?.abort();
       for (const [url, timer] of pendingDownloads.entries()) {
         window.clearTimeout(timer);
         URL.revokeObjectURL(url);
       }
       pendingDownloads.clear();
+      if (zipTimerRef.current) {
+        window.clearTimeout(zipTimerRef.current);
+        zipTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -165,13 +185,13 @@ export function BatchQueueWorkspace({
       }
       setBatchError(null);
       const newItems = createBatchQueueItems(incoming, uploadConfig);
-      setItems((prev) => [...prev, ...newItems]);
+      commitItems([...itemsRef.current, ...newItems]);
     },
-    [uploadConfig]
+    [uploadConfig, commitItems]
   );
 
   const startQueue = async (queueToRun: readonly BatchQueueItem[]) => {
-    if (isRunningRef.current) {
+    if (isRunningRef.current || isCancellingRef.current) {
       return;
     }
     if (validateBeforeStart) {
@@ -185,9 +205,13 @@ export function BatchQueueWorkspace({
     setBatchError(null);
     setIsPaused(false);
     isPausedRef.current = false;
+    isCancellingRef.current = false;
+    setIsCancelling(false);
     isRunningRef.current = true;
     setIsRunning(true);
+    onRunningChange?.(true);
 
+    const runId = ++runIdRef.current;
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -198,18 +222,30 @@ export function BatchQueueWorkspace({
         signal: controller.signal,
         isPaused: () => isPausedRef.current,
         onItemsChange: (nextItems) => {
-          setItems(nextItems);
+          if (!mountedRef.current || runIdRef.current !== runId) return;
+          commitItems(nextItems);
         },
       });
-      setItems(updated);
+      if (mountedRef.current && runIdRef.current === runId) {
+        commitItems(updated);
+      }
     } catch (err) {
-      setBatchError(
-        getErrorMessage(err, `Batch ${toolName} encountered an error.`)
-      );
+      if (mountedRef.current && runIdRef.current === runId) {
+        setBatchError(
+          getErrorMessage(err, `Batch ${toolName} encountered an error.`)
+        );
+      }
     } finally {
-      isRunningRef.current = false;
-      setIsRunning(false);
-      abortControllerRef.current = null;
+      if (runIdRef.current === runId) {
+        isRunningRef.current = false;
+        isCancellingRef.current = false;
+        if (mountedRef.current) {
+          setIsRunning(false);
+          setIsCancelling(false);
+        }
+        abortControllerRef.current = null;
+        onRunningChange?.(false);
+      }
     }
   };
 
@@ -229,14 +265,20 @@ export function BatchQueueWorkspace({
   };
 
   const handleCancel = () => {
+    if (!isRunningRef.current) return;
     setIsPaused(false);
     isPausedRef.current = false;
+    isCancellingRef.current = true;
+    if (mountedRef.current) {
+      setIsCancelling(true);
+    }
     abortControllerRef.current?.abort();
   };
 
   const handleRetryFailed = () => {
+    if (isRunningRef.current) return;
     const reset = resetFailedItemsForRetry(itemsRef.current);
-    setItems(reset);
+    commitItems(reset);
     void startQueue(reset);
   };
 
@@ -245,11 +287,13 @@ export function BatchQueueWorkspace({
   };
 
   const handleClearAll = () => {
+    if (isRunningRef.current) return;
     abortControllerRef.current?.abort();
     isRunningRef.current = false;
     setIsRunning(false);
     setIsPaused(false);
-    setItems([]);
+    setIsCancelling(false);
+    commitItems([]);
     setBatchError(null);
     setZipProgress(null);
   };
@@ -271,6 +315,8 @@ export function BatchQueueWorkspace({
   };
 
   const handleDownloadZip = async () => {
+    if (zipTimerRef.current) return;
+    if (isRunningRef.current || isCancellingRef.current) return;
     setBatchError(null);
     setZipProgress(5);
     try {
@@ -292,7 +338,10 @@ export function BatchQueueWorkspace({
     } catch (err) {
       setBatchError(getErrorMessage(err, "Failed to build ZIP archive."));
     } finally {
-      setTimeout(() => setZipProgress(null), 600);
+      zipTimerRef.current = window.setTimeout(() => {
+        zipTimerRef.current = null;
+        if (mountedRef.current) setZipProgress(null);
+      }, 600);
     }
   };
 
@@ -313,9 +362,13 @@ export function BatchQueueWorkspace({
       {/* Multi-file Dropzone */}
       <div
         role="button"
-        tabIndex={0}
+        tabIndex={isRunning || isCancelling ? -1 : 0}
         aria-label={`Select multiple files for batch ${toolName}`}
-        onClick={() => fileInputRef.current?.click()}
+        aria-disabled={isRunning || isCancelling}
+        onClick={() => {
+          if (isRunning || isCancelling) return;
+          fileInputRef.current?.click();
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
@@ -341,13 +394,16 @@ export function BatchQueueWorkspace({
           e.preventDefault();
           dragDepthRef.current = 0;
           setIsDragging(false);
+          if (isRunning || isCancelling) return;
           addFilesToQueue(e.dataTransfer.files);
         }}
         className={cn(
           "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           isDragging
             ? "border-primary bg-primary/10 ring-2 ring-primary/20"
-            : "border-border bg-muted/20 hover:border-primary/60 hover:bg-muted/30"
+            : isRunning || isCancelling
+              ? "cursor-not-allowed border-border bg-muted/10 opacity-60"
+              : "border-border bg-muted/20 hover:border-primary/60 hover:bg-muted/30"
         )}
       >
         <Upload className="h-7 w-7 text-primary" aria-hidden="true" />
@@ -397,9 +453,15 @@ export function BatchQueueWorkspace({
             aria-live="polite"
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 p-4"
           >
-            <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
+            <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm" aria-live="polite">
               <span className="font-semibold text-foreground">
-                Queue: {summary.total}
+                Total: {summary.total}
+              </span>
+              <span className="text-muted-foreground">
+                Queued: {summary.queued}
+              </span>
+              <span className="text-blue-700 dark:text-blue-300">
+                Processing: {summary.processing}
               </span>
               <span className="text-emerald-700 dark:text-emerald-300">
                 Completed: {summary.completed}
@@ -414,10 +476,15 @@ export function BatchQueueWorkspace({
                   Cancelled: {summary.cancelled}
                 </span>
               )}
+              {isCancelling && (
+                <span className="text-amber-700 dark:text-amber-300">
+                  Cancelling...
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {!isRunning && summary.queued > 0 && (
+              {!isRunning && !isCancelling && summary.queued > 0 && (
                 <button
                   type="button"
                   onClick={handleStart}
@@ -428,7 +495,7 @@ export function BatchQueueWorkspace({
                 </button>
               )}
 
-              {isRunning && !isPaused && (
+              {isRunning && !isPaused && !isCancelling && (
                 <button
                   type="button"
                   onClick={handlePause}
@@ -439,7 +506,7 @@ export function BatchQueueWorkspace({
                 </button>
               )}
 
-              {isPaused && !isRunning && (
+              {isPaused && !isRunning && !isCancelling && (
                 <button
                   type="button"
                   onClick={handleResume}
@@ -454,14 +521,15 @@ export function BatchQueueWorkspace({
                 <button
                   type="button"
                   onClick={handleCancel}
+                  disabled={isCancelling}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2 text-xs font-medium text-destructive hover:bg-destructive/15 sm:text-sm"
                 >
                   <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  Cancel
+                  {isCancelling ? "Cancelling..." : "Cancel"}
                 </button>
               )}
 
-              {!isRunning && (summary.failed > 0 || summary.cancelled > 0) && (
+              {!isRunning && !isCancelling && (summary.failed > 0 || summary.cancelled > 0) && (
                 <button
                   type="button"
                   onClick={handleRetryFailed}
@@ -472,7 +540,7 @@ export function BatchQueueWorkspace({
                 </button>
               )}
 
-              {summary.completed > 0 && !isRunning && (
+              {summary.completed > 0 && !isRunning && !isCancelling && (
                 <button
                   type="button"
                   onClick={() => void handleDownloadZip()}
@@ -481,7 +549,7 @@ export function BatchQueueWorkspace({
                 >
                   {zipProgress !== null ? (
                     <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                       Zipping ({zipProgress}%)...
                     </>
                   ) : (
@@ -496,6 +564,7 @@ export function BatchQueueWorkspace({
               <button
                 type="button"
                 onClick={handleClearAll}
+                disabled={isRunning || isCancelling}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground sm:text-sm"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -519,7 +588,7 @@ export function BatchQueueWorkspace({
               className="h-2 w-full overflow-hidden rounded-full bg-muted"
             >
               <div
-                className="h-full bg-primary transition-all duration-300"
+                className="h-full bg-primary transition-all duration-300 motion-reduce:transition-none"
                 style={{ width: `${summary.overallPercent}%` }}
               />
             </div>
@@ -562,7 +631,7 @@ export function BatchQueueWorkspace({
                         <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                       )}
                       {item.status === "processing" && (
-                        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                        <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                       )}
                       {item.status}
                     </span>
@@ -578,8 +647,11 @@ export function BatchQueueWorkspace({
                       className="h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-muted"
                     >
                       <div
-                        className="h-full bg-blue-600 transition-all"
-                        style={{ width: `${item.progress}%` }}
+                        className={cn(
+                          "h-full bg-blue-600 transition-all motion-reduce:transition-none",
+                          item.progress <= 0 && "w-1/3 animate-pulse motion-reduce:animate-none"
+                        )}
+                        style={item.progress > 0 ? { width: `${item.progress}%` } : undefined}
                       />
                     </div>
                   )}
@@ -618,7 +690,7 @@ export function BatchQueueWorkspace({
                       type="button"
                       onClick={() => triggerSingleDownload(item)}
                       aria-label={`Download ${item.outputFilename ?? item.sourceFilename}`}
-                      className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium hover:bg-muted"
+                      className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted"
                     >
                       <Download className="h-3.5 w-3.5" aria-hidden="true" />
                       Save
@@ -627,9 +699,9 @@ export function BatchQueueWorkspace({
                   <button
                     type="button"
                     onClick={() => handleRemoveItem(item.id)}
-                    disabled={item.status === "processing"}
+                    disabled={isRunning || isCancelling || item.status === "processing"}
                     aria-label={`Remove ${item.sourceFilename} from queue`}
-                    className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                    className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -644,7 +716,7 @@ export function BatchQueueWorkspace({
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <Archive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>
-            Add 2 or more files above to process them together and download a
+            Add one or more files above to process them together and download a
             single ZIP archive with a manifest.
           </span>
         </div>
