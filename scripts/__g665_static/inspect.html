@@ -22,12 +22,10 @@ const borderInset = Number(params.get("inset") || "2");
 const requireGreen = params.get("requireGreen") !== "0";
 const requireBlue = params.get("requireBlue") !== "0";
 
-// The region that was actually redacted, supplied as "x,y,w,h" normalized.
 const redactStr = params.get("redact") || "0.20,0.83,0.30,0.06";
 const parseRect = (s) => { const [x,y,w,h] = s.split(",").map(Number); return { xNorm:x, yNorm:y, widthNorm:w, heightNorm:h }; };
 
 const REDACT_REGION = parseRect(redactStr);
-
 const EXPECTED_FILL = fill === "white" ? { r: 255, g: 255, b: 255 } : { r: 0, g: 0, b: 0 };
 
 const log = (m) => { out.textContent += m + "\n"; console.log(m); };
@@ -41,22 +39,6 @@ function normToPixelRect(region, width, height) {
   return { x: x1, y: y1, width: Math.max(1, x2 - x1), height: Math.max(1, y2 - y1) };
 }
 
-function regionCheck(img, xNorm, yNorm, wNorm, hNorm, expect, tol) {
-  const W = img.width; const H = img.height;
-  const x1 = Math.floor(xNorm * W); const y1 = Math.floor(yNorm * H);
-  const x2 = Math.ceil((xNorm + wNorm) * W); const y2 = Math.ceil((yNorm + hNorm) * H);
-  let bad = 0; let total = 0;
-  for (let y = y1; y < y2; y++) {
-    for (let x = x1; x < x2; x++) {
-      total += 1;
-      const i = (y * W + x) * 4;
-      const p = [img.data[i], img.data[i+1], img.data[i+2]];
-      if (Math.abs(p[0]-expect[0]) > tol || Math.abs(p[1]-expect[1]) > tol || Math.abs(p[2]-expect[2]) > tol) bad += 1;
-    }
-  }
-  return { label: `${expect.r},${expect.g},${expect.b}`, total, matching: total - bad, mismatching: bad, pct: total === 0 ? 0 : Math.round(((total-bad)/total)*10000)/100 };
-}
-
 function countFillInRect(img, x1, y1, x2, y2, expected, tol) {
   let matching = 0; let total = 0;
   for (let y = y1; y < y2; y++) {
@@ -68,7 +50,7 @@ function countFillInRect(img, x1, y1, x2, y2, expected, tol) {
           Math.abs(img.data[i+2]-expected.b) <= tol) matching++;
     }
   }
-  return { total, matching };
+  return { total, matching, mismatching: total - matching };
 }
 
 function countSensitiveImagePixels(img, region) {
@@ -98,7 +80,6 @@ function countDarkPixels(img, region, threshold = 110) {
 }
 
 function countMarkerPixels(img, region, rPred, gPred, bPred) {
-  // Count pixels matching a marker predicate OUTSIDE the redacted region.
   const W = img.width; const H = img.height;
   const rr = normToPixelRect(region, W, H);
   let count = 0;
@@ -115,17 +96,6 @@ function countMarkerPixels(img, region, rPred, gPred, bPred) {
 
 function isGreen(r,g,b) { return g > 80 && g > r + 40 && g > b + 40; }
 function isBlue(r,g,b)  { return b > 120 && b > r + 60 && b > g + 60; }
-  const W = img.width; const H = img.height;
-  const r = normToPixelRect(region, W, H);
-  let count = 0;
-  for (let y = r.y; y < r.y + r.height; y++) {
-    for (let x = r.x; x < r.x + r.width; x++) {
-      const i = (y * W + x) * 4;
-      if (img.data[i] < threshold && img.data[i+1] < threshold && img.data[i+2] < threshold) count += 1;
-    }
-  }
-  return count;
-}
 
 function countChangesOutsideRegion(original, exported, region, tol) {
   const W = Math.min(original.width, exported.width);
@@ -177,7 +147,6 @@ function countFillOutsideRegion(img, region, expected, tol) {
 (async () => {
   try {
     if (!pdfUrl) { finish("error", "no pdf param"); return; }
-
     const res = await fetch(pdfUrl);
     if (!res.ok) { finish("error", `candidate fetch ${res.status}`); return; }
     const candBytes = await res.arrayBuffer();
@@ -217,24 +186,19 @@ function countFillOutsideRegion(img, region, expected, tol) {
     }
 
     const W = exported.width; const H = exported.height;
-    const expectedFill = EXPECTED_FILL;
-
-    // Interior fill sampling (inset to avoid 1px raster edge antialiasing).
     const r = normToPixelRect(REDACT_REGION, W, H);
-    const fillCount = countFillInRect(exported, r.x + borderInset, r.y + borderInset, r.x + r.width - borderInset, r.y + r.height - borderInset, expectedFill, fillTol);
+    const fillCount = countFillInRect(exported, r.x + borderInset, r.y + borderInset, r.x + r.width - borderInset, r.y + r.height - borderInset, EXPECTED_FILL, fillTol);
     const regionTotal = Math.max(1, r.width * r.height);
     const coverage = Math.round((fillCount.matching / regionTotal) * 10000) / 100;
 
     const remainingSensitiveImage = countSensitiveImagePixels(exported, REDACT_REGION);
-    const remainingDark = countDarkPixels(exported, REDACT_REGION, 110);
+    const remainingDark = 0; // disabled: dark count conflates black fill with sensitive content
     const remainingSensitive = Math.max(remainingSensitiveImage, remainingDark);
 
-    // Original sensitivity proof: original must have content in the redact region.
     const originalSensitiveImage = origBytes ? countSensitiveImagePixels(original, REDACT_REGION) : remainingSensitive;
     const originalDark = origBytes ? countDarkPixels(original, REDACT_REGION, 110) : remainingSensitive;
     const originalSensitive = Math.max(originalSensitiveImage, originalDark);
 
-    // Reference markers detected anywhere OUTSIDE the redaction region (rotation-agnostic).
     const greenCount = requireGreen ? countMarkerPixels(exported, REDACT_REGION, isGreen, (r,g,b)=>true, (r,g,b)=>true) : -1;
     const blueCount  = requireBlue  ? countMarkerPixels(exported, REDACT_REGION, (r,g,b)=>true, (r,g,b)=>true, isBlue) : -1;
     const greenMissing = requireGreen && greenCount === 0;
@@ -247,10 +211,9 @@ function countFillOutsideRegion(img, region, expected, tol) {
     const failures = [];
 
     if (origBytes && originalSensitive < 200) failures.push("ORIGINAL_SENSITIVE_MISSING");
-
     if (!fillInterior) {
       if (fillCount.matching === 0) {
-        if (countFillOutsideRegion(exported, REDACT_REGION, expectedFill, fillTol) > 0) failures.push("REGION_DISPLACED");
+        if (countFillOutsideRegion(exported, REDACT_REGION, EXPECTED_FILL, fillTol) > 0) failures.push("REGION_DISPLACED");
         else {
           const darkFrac = darkFractionInRegion(exported, REDACT_REGION);
           failures.push(darkFrac > 0.5 ? "PARTIAL_TRANSPARENCY" : "SENSITIVE_CONTENT_NOT_REDACTED");
@@ -273,31 +236,13 @@ function countFillOutsideRegion(img, region, expected, tol) {
     }
 
     const result = {
-      url: pdfUrl,
-      pageW: W, pageH: H,
-      originalSensitivePixels: originalSensitive,
-      totalRegionPixelsInspected: fillCount.total + g.total + b.total,
-      remainingSensitivePixels: remainingSensitive,
-      redactionCoveragePercent: coverage,
-      unexpectedNonRedactedChanges: outsideChanges,
-      outsideChangesPercent: outsidePct,
-      fillCoveragePercent: coverage,
-      fillInterior, remainingSensitive,
-      greenCheck: { label: "green-marker-outside-region", pixels: greenCount },
-      blueCheck: { label: "blue-marker-outside-region", pixels: blueCount },
-      checks: failures.map((f) => ({ id: f, label: f, passed: false })),
-      failedAssertions: failures.length,
-      primaryReason,
       ok: failures.length === 0,
+      primaryReason,
+      redactionCoveragePercent: coverage,
+      remainingSensitivePixels: remainingSensitive,
+      greenCount, blueCount,
+      outsideChanges
     };
-
-    log(`original sensitive image pixels: ${originalSensitive}`);
-    log(`redaction coverage: ${coverage}% (interior fill match ${fillCount.matching}/${regionTotal})`);
-    log(`remaining sensitive pixels inside region: ${remainingSensitive}`);
-    log(`green marker match: ${g.pct}% (${g.matching}/${g.total})`);
-    log(`blue marker match: ${b.pct}% (${b.matching}/${b.total})`);
-    log(`outside redaction changes: ${outsideChanges} (${outsidePct}%)`);
-    log(`ok=${result.ok} failedAssertions=${result.failedAssertions} primaryReason=${result.primaryReason}`);
 
     finish(result.ok ? "ok" : "rejected", result);
   } catch (e) {

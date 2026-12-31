@@ -1,0 +1,12 @@
+{
+  "base": "C:\\pdfnova\\scripts\\__g665_fixtures\\base.pdf",
+  "rot90": "C:\\pdfnova\\scripts\\__g665_fixtures\\rot90.pdf",
+  "rot180": "C:\\pdfnova\\scripts\\__g665_fixtures\\rot180.pdf",
+  "rot270": "C:\\pdfnova\\scripts\\__g665_fixtures\\rot270.pdf",
+  "cropbox": "C:\\pdfnova\\scripts\\__g665_fixtures\\cropbox.pdf",
+  "cropbox-rot90": "C:\\pdfnova\\scripts\\__g665_fixtures\\cropbox-rot90.pdf",
+  "cropbox-rot180": "C:\\pdfnova\\scripts\\__g665_fixtures\\cropbox-rot180.pdf",
+  "cropbox-rot270": "C:\\pdfnova\\scripts\\__g665_fixtures\\cropbox-rot270.pdf",
+  "multi": "C:\\pdfnova\\scripts\\__g665_fixtures\\multi.pdf",
+  "boundary": "C:\\pdfnova\\scripts\\__g665_fixtures\\boundary.pdf"
+}

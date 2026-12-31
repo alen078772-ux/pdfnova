@@ -1,0 +1,92 @@
+{
+  "single_text": {
+    "description": "Single-page text document",
+    "text": "Hello World PDF/A Test",
+    "pages": 1
+  },
+  "multi_text": {
+    "description": "Multi-page text document",
+    "text": "Multi-page PDF/A Test Document",
+    "pages": 3
+  },
+  "embedded_font": {
+    "description": "Embedded-font document",
+    "text": "Font embedding test PDF/A",
+    "pages": 1
+  },
+  "non_embedded_font": {
+    "description": "Non-embedded-font document",
+    "text": "System font test PDF/A",
+    "pages": 1
+  },
+  "rgb_image": {
+    "description": "RGB image document",
+    "text": "RGB image test PDF/A",
+    "pages": 1
+  },
+  "grayscale_image": {
+    "description": "Grayscale image document",
+    "text": "Grayscale image test PDF/A",
+    "pages": 1
+  },
+  "mixed_text_image": {
+    "description": "Mixed text and image document",
+    "text": "Text and image PDF/A test",
+    "pages": 1
+  },
+  "transparent_graphics": {
+    "description": "Transparent graphics document",
+    "text": "Transparent graphics PDF/A test",
+    "pages": 1
+  },
+  "scanned_image": {
+    "description": "Scanned/image-only document",
+    "text": "Scanned document PDF/A test",
+    "pages": 1
+  },
+  "with_xmp_metadata": {
+    "description": "Document with existing XMP metadata",
+    "text": "XMP metadata test PDF/A",
+    "pages": 1
+  },
+  "with_annotations": {
+    "description": "Document containing annotations",
+    "text": "Annotations test PDF/A",
+    "pages": 1
+  },
+  "with_hyperlinks": {
+    "description": "Document containing hyperlinks",
+    "text": "Hyperlinks test PDF/A",
+    "pages": 1
+  },
+  "rotated_pages": {
+    "description": "Document with rotated pages",
+    "text": "Rotated pages PDF/A test",
+    "pages": 1
+  },
+  "unusual_dimensions": {
+    "description": "Document with unusual page dimensions",
+    "text": "Unusual dimensions PDF/A test",
+    "pages": 1
+  },
+  "encrypted_pdf": {
+    "description": "Encrypted PDF",
+    "text": "Encrypted PDF/A test",
+    "pages": 1
+  },
+  "malformed_pdf": {
+    "description": "Malformed PDF",
+    "text": "",
+    "pages": 0
+  },
+  "with_attachments": {
+    "description": "Document containing embedded attachments",
+    "text": "Attachments test PDF/A",
+    "pages": 1
+  },
+  "prohibited_actions": {
+    "description": "Document containing prohibited actions",
+    "text": "Prohibited actions PDF/A test",
+    "pages": 1
+  }
+}

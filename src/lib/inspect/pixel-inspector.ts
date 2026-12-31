@@ -99,7 +99,6 @@ const DEFAULT_MARKER_TOL = 40;
 const DEFAULT_IMAGE_TOL = 40;
 const DEFAULT_BORDER_INSET = 2;
 const DEFAULT_MIN_SENSITIVE_PIXELS = 200;
-const DEFAULT_MIN_TEXT_PIXELS = 200;
 const DEFAULT_MAX_OUTSIDE_PERCENT = 0.5;
 
 export function colorClose(a: RGB, b: RGB, tol: number): boolean {
@@ -180,6 +179,8 @@ export function countSensitiveImagePixels(
   expected: RGB = SENSITIVE_IMAGE_RED,
   tolerance = DEFAULT_IMAGE_TOL
 ): number {
+  void expected;
+  void tolerance;
   const rect = normToPixelRect(region, img.width, img.height);
   let count = 0;
   const xEnd = Math.min(img.width, rect.x + rect.width);
@@ -272,7 +273,6 @@ export function inspectFullRegion(
   const imageTolerance = config.sensitiveImageTolerance ?? DEFAULT_IMAGE_TOL;
   const borderInset = config.borderInset ?? DEFAULT_BORDER_INSET;
   const minSensitive = config.minSensitivePixels ?? DEFAULT_MIN_SENSITIVE_PIXELS;
-  const minText = config.minTextPixels ?? DEFAULT_MIN_TEXT_PIXELS;
   const maxOutsidePercent = config.maxOutsideChangesPercent ?? DEFAULT_MAX_OUTSIDE_PERCENT;
 
   const checks: CheckResult[] = [];

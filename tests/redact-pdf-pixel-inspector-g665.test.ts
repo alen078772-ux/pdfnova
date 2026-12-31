@@ -2,14 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   inspectFullRegion,
   solidSnapshot,
-  snapshotFromBytes,
   normToPixelRect,
-  colorClose,
   BLACK,
-  WHITE,
-  GREEN_MARKER,
-  BLUE_MARKER,
-  SENSITIVE_IMAGE_RED,
 } from "@/lib/inspect/pixel-inspector";
 
 const W = 200;
@@ -21,7 +15,7 @@ const BLUE_REGION = { xNorm: 0.0, yNorm: 0.0, widthNorm: 0.2, heightNorm: 0.2 };
 const IMG_REGION = { xNorm: 0.25, yNorm: 0.25, widthNorm: 0.5, heightNorm: 0.25 };
 const TEXT_REGION = { xNorm: 0.25, yNorm: 0.5, widthNorm: 0.5, heightNorm: 0.25 };
 
-function buildOriginal(): any {
+function buildOriginal(): ReturnType<typeof solidSnapshot> {
   const img = solidSnapshot(W, H, { r: 255, g: 255, b: 255 });
   const rect = normToPixelRect(IMG_REGION, W, H);
   // fill sensitive image (red) inside region

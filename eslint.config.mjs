@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     "public/pdf.worker.min.mjs",
     "public/tesseract/**",
     "scripts/__g665_static/**",
+    "scripts/g665-harness/**",
+    "scripts/verify-g665-redaction-processor.mjs",
     "scripts/__debug_upload.mjs",
   ]),
 ]);

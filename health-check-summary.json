@@ -1,0 +1,107 @@
+{
+  "checks": [
+    {
+      "name": "Homepage availability",
+      "status": "PASS",
+      "detail": "HTTP 200, 0.30s"
+    },
+    {
+      "name": "All tool routes",
+      "status": "PASS",
+      "detail": "All 41 routes HTTP 200"
+    },
+    {
+      "name": "HTTPS certificate",
+      "status": "PASS",
+      "detail": "Valid, expires in 72 days"
+    },
+    {
+      "name": "Security headers",
+      "status": "PASS",
+      "detail": "All required headers present"
+    },
+    {
+      "name": "CSP",
+      "status": "PASS",
+      "detail": "All required CSP directives present"
+    },
+    {
+      "name": "robots.txt",
+      "status": "PASS",
+      "detail": "Allow: / and Sitemap present"
+    },
+    {
+      "name": "sitemap.xml",
+      "status": "PASS",
+      "detail": "49 URLs"
+    },
+    {
+      "name": "Canonical URLs",
+      "status": "PASS",
+      "detail": "Canonical link present"
+    },
+    {
+      "name": "Noindex regression",
+      "status": "PASS",
+      "detail": "No noindex in production"
+    },
+    {
+      "name": "PWA manifest",
+      "status": "PASS",
+      "detail": "Valid manifest (name/start_url/icons)"
+    },
+    {
+      "name": "Service worker",
+      "status": "PASS",
+      "detail": "Service worker active"
+    },
+    {
+      "name": "KagojKit branding",
+      "status": "PASS",
+      "detail": "Branding present"
+    },
+    {
+      "name": "Unexpected redirects",
+      "status": "PASS",
+      "detail": "No unexpected redirects"
+    },
+    {
+      "name": "Response time",
+      "status": "PASS",
+      "detail": "0.27s"
+    },
+    {
+      "name": "Unexpected auth requirements",
+      "status": "PASS",
+      "detail": "No unexpected authentication requirements detected"
+    },
+    {
+      "name": "Redirect loops",
+      "status": "PASS",
+      "detail": "No redirect loops detected"
+    },
+    {
+      "name": "JS chunk availability",
+      "status": "PASS",
+      "detail": "All JavaScript chunks accessible"
+    },
+    {
+      "name": "Production domain redirects",
+      "status": "PASS",
+      "detail": "No unexpected domain redirects"
+    },
+    {
+      "name": "Preview noindex check",
+      "status": "PASS",
+      "detail": "No Preview noindex settings in production"
+    },
+    {
+      "name": "PDF-to-image conversion",
+      "status": "PASS",
+      "detail": "Endpoint available (0.27s)"
+    }
+  ],
+  "passed": 20,
+  "failed": 0,
+  "total": 20
+}

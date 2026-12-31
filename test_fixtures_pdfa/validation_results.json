@@ -1,0 +1,218 @@
+[
+  {
+    "fixture": "single_text",
+    "description": "Single-page text document",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "multi_text",
+    "description": "Multi-page text document",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "embedded_font",
+    "description": "Embedded-font document",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "non_embedded_font",
+    "description": "Non-embedded-font document",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "rgb_image",
+    "description": "RGB image document",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "grayscale_image",
+    "description": "Grayscale image document",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "mixed_text_image",
+    "description": "Mixed text and image document",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "transparent_graphics",
+    "description": "Transparent graphics document",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "scanned_image",
+    "description": "Scanned/image-only document",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "with_xmp_metadata",
+    "description": "Document with existing XMP metadata",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "with_annotations",
+    "description": "Document containing annotations",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "with_hyperlinks",
+    "description": "Document containing hyperlinks",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "rotated_pages",
+    "description": "Document with rotated pages",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "unusual_dimensions",
+    "description": "Document with unusual page dimensions",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "encrypted_pdf",
+    "description": "Encrypted PDF",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "malformed_pdf",
+    "description": "Malformed PDF",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "with_attachments",
+    "description": "Document containing embedded attachments",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  },
+  {
+    "fixture": "prohibited_actions",
+    "description": "Document containing prohibited actions",
+    "status": "FAIL",
+    "message": "Missing PDF/A requirements: Missing /PDFAId in catalog; Missing /Metadata stream; Missing /OutputIntents; Missing sRGB or ICCProfile declaration",
+    "missing": [
+      "Missing /PDFAId in catalog",
+      "Missing /Metadata stream",
+      "Missing /OutputIntents",
+      "Missing sRGB or ICCProfile declaration"
+    ]
+  }
+]

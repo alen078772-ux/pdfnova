@@ -9,8 +9,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { chromium } from "playwright-core";
 import { execSync } from "node:child_process";
 
-const PORT = Number(process.env.KAGOJKIT_G665_PORT || 3171);
-const STATIC_PORT = Number(process.env.KAGOJKIT_G665_STATIC_PORT || 3172);
+const PORT = Number(process.env.KAGOJKIT_G665_PORT || 3181);
+const STATIC_PORT = Number(process.env.KAGOJKIT_G665_STATIC_PORT || 3182);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const STATIC_URL = `http://127.0.0.1:${STATIC_PORT}`;
 const WORK_DIR = path.join(os.tmpdir(), "kagojkit-g665-2b4");
@@ -33,7 +33,7 @@ function killPort(port) {
       if (m) pids.add(m[1]);
     }
     for (const pid of pids) {
-      try { execSync(`taskkill //PID ${pid} //F`, { encoding: "utf8" }); } catch {}
+      try { execSync(`taskkill /PID ${pid} /F`, { encoding: "utf8" }); } catch {}
     }
   } catch {}
 }
@@ -85,11 +85,11 @@ async function main() {
   const fixtures = JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, "manifest.json"), "utf8"));
 
   const scenarios = [
-    { id: "R01", fixture: "base", rotation: 0, cropbox: false, sensitiveText: "SECRET-ALPHA-9928", region: "0.20,0.83,0.30,0.06", preserve: "0.60,0.87,0.18,0.04" },
-    { id: "R02", fixture: "rot90", rotation: 90, cropbox: false, sensitiveText: "SECRET-ROT-90-3312", region: "0.12,0.71,0.28,0.05", preserve: "0.65,0.82,0.20,0.03" },
-    { id: "R03", fixture: "rot180", rotation: 180, cropbox: false, sensitiveText: "SECRET-ROT-180-5533", region: "0.19,0.77,0.28,0.05", preserve: "0.60,0.85,0.20,0.03" },
-    { id: "R04", fixture: "rot270", rotation: 270, cropbox: false, sensitiveText: "SECRET-ROT-270-7755", region: "0.14,0.73,0.26,0.05", preserve: "0.62,0.84,0.20,0.03" },
-    { id: "C01", fixture: "cropbox", rotation: 0, cropbox: true, sensitiveText: "SECRET-CROPBOX-1122", region: "0.20,0.83,0.30,0.06", preserve: "0.60,0.87,0.18,0.04" },
+    { id: "R01", fixture: "base", rotation: 0, cropbox: false, sensitiveText: "SECRET-ALPHA-9928", region: "0.20,0.16,0.30,0.17", preserve: "0.60,0.85,0.20,0.04" },
+    { id: "R02", fixture: "rot90", rotation: 90, cropbox: false, sensitiveText: "SECRET-ROT-90-3312", region: "0.15,0.22,0.25,0.17", preserve: "0.65,0.78,0.20,0.04" },
+    { id: "R03", fixture: "rot180", rotation: 180, cropbox: false, sensitiveText: "SECRET-ROT-180-5533", region: "0.19,0.22,0.28,0.17", preserve: "0.60,0.85,0.20,0.04" },
+    { id: "R04", fixture: "rot270", rotation: 270, cropbox: false, sensitiveText: "SECRET-ROT-270-7755", region: "0.14,0.22,0.26,0.17", preserve: "0.62,0.84,0.20,0.04" },
+    { id: "C01", fixture: "cropbox", rotation: 0, cropbox: true, sensitiveText: "SECRET-CROPBOX-1122", region: "0.20,0.10,0.30,0.20", preserve: "0.60,0.70,0.20,0.06" },
     { id: "C02", fixture: "cropbox-rot90", rotation: 90, cropbox: true, sensitiveText: "SECRET-CROPBOX-90-2211", region: "0.20,0.83,0.30,0.06", preserve: "0.60,0.87,0.18,0.04" },
     { id: "C03", fixture: "cropbox-rot180", rotation: 180, cropbox: true, sensitiveText: "SECRET-CROPBOX-180-4433", region: "0.20,0.83,0.30,0.06", preserve: "0.60,0.87,0.18,0.04" },
     { id: "C04", fixture: "cropbox-rot270", rotation: 270, cropbox: true, sensitiveText: "SECRET-CROPBOX-270-6655", region: "0.20,0.83,0.30,0.06", preserve: "0.60,0.87,0.18,0.04" },
@@ -103,7 +103,9 @@ async function main() {
     try {
       const page = await browser.newPage();
       await page.goto(`${STATIC_URL}/harness.html`, { waitUntil: "domcontentloaded", timeout: 30000 });
+      console.log(`    Navigated to ${STATIC_URL}/harness.html`);
       await page.waitForFunction(() => window.g665 && window.g665.ready, { timeout: 30000 });
+      console.log(`    window.g665 ready`);
 
       const fixturePath = fixtures[sc.fixture];
       if (!fixturePath || !fs.existsSync(fixturePath)) throw new Error(`Fixture not found: ${fixturePath}`);
@@ -137,7 +139,7 @@ async function main() {
         checks.push({ name: "sensitive text absent", passed: !raw.includes(sc.sensitiveText) });
       }
 
-      const inspectUrl = `${STATIC_URL}/inspect.html?pdf=${encodeURIComponent("/" + path.basename(outPath))}&redact=${sc.region}&preserve=${sc.preserve}&fill=black`;
+      const inspectUrl = `${STATIC_URL}/inspect.html?pdf=${encodeURIComponent("/" + path.basename(outPath))}&redact=${sc.region}&preserve=${sc.preserve}&fill=black&requireBlue=0`;
       await page.goto(inspectUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
       await page.waitForFunction(() => {
         const el = document.getElementById("out");

@@ -140,6 +140,28 @@ async function main() {
   }
 
   // ------------------------------------------------------------------
+  // Fixtures C02-C04: non-zero CropBox at rotations 90/180/270.
+  // Asymmetric MediaBox (595x842, portrait) so rotation swap is detectable.
+  // Non-zero CropBox origin both axes, smaller than MediaBox.
+  // ------------------------------------------------------------------
+  async function makeCropboxRot(fileName, rot) {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const page = doc.addPage([595, 842]);
+    page.setRotation(degrees(rot));
+    page.setCropBox(40, 40, 515, 762);
+    page.drawText(`SECRET-CROP${rot}-1122`, { x: 120, y: 700, size: 18, font, color: rgb(0, 0, 0) });
+    page.drawText(`KEEP-ME-CROP${rot}-3344`, { x: 400, y: 740, size: 14, font, color: rgb(0, 0.5, 0) });
+    const out = await doc.save();
+    fs.writeFileSync(path.join(OUT_DIR, fileName), Buffer.from(out));
+    results[fileName.replace(/\.pdf$/, "")] = path.join(OUT_DIR, fileName);
+  }
+
+  await makeCropboxRot("cropbox-rot90.pdf", 90);
+  await makeCropboxRot("cropbox-rot180.pdf", 180);
+  await makeCropboxRot("cropbox-rot270.pdf", 270);
+
+  // ------------------------------------------------------------------
   // Fixture 6: multi.pdf — 2 pages, mixed dimensions, multiple regions.
   // ------------------------------------------------------------------
   {

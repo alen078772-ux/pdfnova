@@ -1,0 +1,76 @@
+
+    <!doctype html>
+    <html>
+    <body>
+      <canvas id="canvas"></canvas>
+      <script src="http://127.0.0.1:3182/pdf.mjs" type="module"></script>
+      <script type="module">
+        import * as pdfjsLib from "http://127.0.0.1:3182/pdf.mjs";
+        pdfjsLib.GlobalWorkerOptions.workerSrc = "http://127.0.0.1:3182/pdf.worker.min.mjs";
+        
+        window.analyze = async (url) => {
+          const loadingTask = pdfjsLib.getDocument(url);
+          const doc = await loadingTask.promise;
+          const page = await doc.getPage(1);
+          const viewport = page.getViewport({ scale: 1.0 });
+          const canvas = document.getElementById('canvas');
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          const ctx = canvas.getContext('2d');
+          await page.render({ canvasContext: ctx, viewport }).promise;
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          
+          const results = {
+            width: canvas.width,
+            height: canvas.height,
+            redPixels: [],
+            darkPixels: [],
+            greenPixels: []
+          };
+          
+          for (let y = 0; y < canvas.height; y++) {
+            for (let x = 0; x < canvas.width; x++) {
+              const i = (y * canvas.width + x) * 4;
+              const r = imgData.data[i];
+              const g = imgData.data[i+1];
+              const b = imgData.data[i+2];
+              
+              // Red-dominant (image)
+              if (r > 120 && r > g + 60 && r > b + 60) {
+                results.redPixels.push({x, y});
+              }
+              // Dark (text)
+              if (r < 110 && g < 110 && b < 110) {
+                results.darkPixels.push({x, y});
+              }
+              // Green (marker)
+              if (g > 80 && g > r + 40 && g > b + 40) {
+                results.greenPixels.push({x, y});
+              }
+            }
+          }
+          
+          const getBounds = (pixels) => {
+            if (pixels.length === 0) return null;
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            for (const p of pixels) {
+              if (p.x < minX) minX = p.x;
+              if (p.x > maxX) maxX = p.x;
+              if (p.y < minY) minY = p.y;
+              if (p.y > maxY) maxY = p.y;
+            }
+            return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+          };
+          
+          return {
+            width: results.width,
+            height: results.height,
+            red: getBounds(results.redPixels),
+            dark: getBounds(results.darkPixels),
+            green: getBounds(results.greenPixels)
+          };
+        };
+      </script>
+    </body>
+    </html>
+  

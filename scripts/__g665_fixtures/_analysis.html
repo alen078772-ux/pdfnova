@@ -1,0 +1,41 @@
+<!doctype html><html><body><script type="module">
+import * as pdfjsLib from "/pdf.mjs";
+const params = new URLSearchParams(location.search);
+const pdfUrl = params.get("pdf");
+pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+const out = document.createElement("pre"); document.body.appendChild(out);
+const finish = (o) => { out.textContent = JSON.stringify(o); window.finished = true; };
+(async () => {
+  const res = await fetch(pdfUrl);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  const doc = await pdfjsLib.getDocument({ data: bytes }).promise;
+  const page = await doc.getPage(1);
+  const vp = page.getViewport({ scale: 2.0 });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.floor(vp.width);
+  canvas.height = Math.floor(vp.height);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0,0,canvas.width,canvas.height);
+  await page.render({ canvas, canvasContext: ctx, viewport: vp }).promise;
+  const img = ctx.getImageData(0,0,canvas.width,canvas.height);
+  const W = canvas.width, H = canvas.height;
+  const boxes = { dark: null, red: null, green: null, blue: null };
+  function upd(b, x, y) {
+    if (!b) b = {minX:x,maxX:x,minY:y,maxY:y,count:0};
+    else { b.minX=Math.min(b.minX,x); b.maxX=Math.max(b.maxX,x); b.minY=Math.min(b.minY,y); b.maxY=Math.max(b.maxY,y); }
+    b.count += 1;
+    return b;
+  }
+  let dark=null, red=null, green=null, blue=null, darkC=0, redC=0, greenC=0, blueC=0;
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
+    const i=(y*W+x)*4;
+    const r=img.data[i],g=img.data[i+1],b=img.data[i+2];
+    if (r<110 && g<110 && b<110) { dark=upd(dark,x,y); darkC++; }
+    if (r>120 && r>g+60 && r>b+60) { red=upd(red,x,y); redC++; }
+    if (g>80 && g>r+40 && g>b+40) { green=upd(green,x,y); greenC++; }
+    if (b>120 && b>r+60 && b>g+60) { blue=upd(blue,x,y); blueC++; }
+  }
+  function norm(b) { if(!b) return null; return { minX:b.minX/W, maxX:b.maxX/W, minY:b.minY/H, maxY:b.maxY/H, count:b.count }; }
+  finish({ W, H, vpWidth: vp.width, vpHeight: vp.height, dark: norm(dark), darkC, red: norm(red), redC, green: norm(green), greenC, blue: norm(blue), blueC });
+})();
+</script></body></html>

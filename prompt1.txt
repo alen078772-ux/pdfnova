@@ -1,0 +1,412 @@
+KagojKit G.66.5.2B.5C — Complete Positive Browser Verification
+
+Repository: C:\pdfnova
+Branch: rebrand/kagojkit
+
+Continue the existing implementation.
+
+CURRENT REPORTED STATE:
+- 584 passing Vitest tests.
+- 12 new pixel inspector regression tests.
+- Full-region pixel inspector implemented.
+- Five negative controls pass at unit-test level.
+- Browser inspector reports INSUFFICIENT_COVERAGE.
+- Eight positive browser scenarios not established.
+- UI end-to-end verification incomplete.
+- Final commit SHA and remote SHA not reported.
+- Mandatory quality gate results not fully reported.
+
+The owner authorizes actual fixes, verification,
+selective commit and push.
+
+Do not read prompt1.txt.
+Do not restart the implementation.
+Do not ask for confirmation.
+
+STEP 1 — Verify actual repository state
+
+git branch --show-current
+git status --short
+git log -3 --oneline
+git rev-parse HEAD
+git ls-remote origin refs/heads/rebrand/kagojkit
+
+Inspect the latest committed changes.
+
+Confirm the pixel inspector, tests and maintained
+browser harness are actually tracked.
+
+Do not assume the previous commit and push succeeded.
+
+STEP 2 — Correct fixture coordinate mapping
+
+Inspect:
+
+src/lib/inspect/pixel-inspector.ts
+tests/redact-pdf-pixel-inspector-g665.test.ts
+scripts/verify-g665-redaction-processor.mjs
+scripts/make-g665-fixtures.mjs
+scripts/__g665_static/inspect.html
+
+The previous harness reportedly uses:
+
+x = 0.20
+y = 0.83
+width = 0.30
+height = 0.06
+
+However, sensitive text in base.pdf is reportedly
+located near PDF y = 700 on an 842-point page.
+
+This suggests a possible bottom-left PDF coordinate
+versus top-left rendered viewport mismatch.
+
+Do not blindly replace 0.83 with 0.10.
+
+Independently determine the complete sensitive
+text and image bounding boxes using actual
+fixture geometry and rendered original pixels.
+
+Account for:
+- PDF coordinate origin.
+- Text baseline and glyph height.
+- Embedded image dimensions.
+- MediaBox.
+- CropBox origin and dimensions.
+- Page rotation.
+- Rendered viewport dimensions.
+- Production processor coordinate contract.
+
+Derive expected sensitive regions independently
+of the production coordinate conversion logic.
+
+Do not move sensitive fixture content merely
+to make incorrect production behavior pass.
+
+STEP 3 — Establish ONE positive browser case
+
+Run only R01 first:
+Rotation 0, standard CropBox.
+
+Verify the original PDF contains the expected
+sensitive text, image and reference markers.
+
+Invoke the actual production redaction processor
+with the correctly calculated redaction region.
+
+Independently render the actual exported PDF.
+
+Use the full-region pixel inspector.
+
+Required R01 result:
+- Inspector status: ACCEPTED.
+- Original sensitive content verified.
+- Remaining sensitive pixels: 0.
+- Complete expected redaction coverage.
+- Correct opaque fill.
+- Green and blue reference markers preserved.
+- Expected page dimensions preserved.
+- Sensitive text absent from PDF.js extraction.
+- Original sensitive image objects not retained.
+
+Record actual inspected pixel counts.
+
+If R01 is rejected, determine whether the cause is:
+- Incorrect fixture geometry.
+- Incorrect harness coordinate conversion.
+- Incorrect inspector expectations.
+- Actual production processor defect.
+
+Fix the established root cause.
+
+Do not weaken pixel assertions or expand tolerances
+merely to achieve PASS.
+
+STEP 4 — Execute remaining positive scenarios
+
+Only after R01 passes, execute:
+
+R02: Rotation 90, standard CropBox.
+R03: Rotation 180, standard CropBox.
+R04: Rotation 270, standard CropBox.
+C01: Rotation 0, offset CropBox.
+C02: Rotation 90, offset CropBox.
+C03: Rotation 180, offset CropBox.
+C04: Rotation 270, offset CropBox.
+
+Required:
+- Eight positive scenarios executed.
+- Eight positive scenarios ACCEPTED.
+- Zero rejected positive scenarios.
+- Zero remaining sensitive pixels.
+- Reference markers preserved.
+
+For every scenario report actual:
+- Expected sensitive bounding box.
+- Applied redaction coordinates.
+- Original sensitive pixel count.
+- Total inspected pixel count.
+- Remaining sensitive pixel count.
+- Redaction coverage.
+- Failed assertions.
+- PDF object inspection result.
+
+An inspector correctly rejecting an invalid export
+does not prove successful redaction.
+
+Do not count rejected positive scenarios as PASS.
+
+STEP 5 — Execute negative controls in the browser
+
+The existing five unit-level negative controls
+are valuable but do not establish browser-level
+integration verification.
+
+Reuse the working harness to execute:
+
+N01: Original unredacted PDF.
+N02: Undersized redaction.
+N03: Displaced redaction.
+N04: Partial coverage or transparent overlay.
+N05: Missing non-redacted reference marker.
+
+All five must be rejected for their intended reason.
+
+Use test-only invalid outputs.
+
+Do not modify production export behavior
+to manufacture unsafe negative controls.
+
+Report separately:
+- Unit negative controls.
+- Browser negative controls.
+- Positive browser scenarios.
+
+The harness must exit non-zero if:
+- Any positive scenario is rejected.
+- Any negative control is incorrectly accepted.
+- Any mandatory scenario is skipped.
+
+STEP 6 — Preserve one authoritative inspector
+
+Ensure browser verification and Vitest exercise
+the same maintained pixel inspector implementation.
+
+Do not maintain divergent copies of its logic
+inside generated inspect.html files.
+
+Generate temporary browser assets using the
+existing test harness infrastructure.
+
+Keep maintained first-party inspection code
+under ESLint coverage.
+
+Do not hide maintained scripts inside ignored
+third-party or generated asset directories.
+
+Do not introduce new dependencies.
+
+STEP 7 — Fix genuine security defects
+
+If actual production redaction defects are found:
+- Implement targeted fixes.
+- Add regression tests.
+- Rerun all affected browser scenarios.
+
+Preserve existing structural sanitization.
+
+If a demonstrably unsafe export cannot be fixed,
+disable the affected unsafe export path and
+correct misleading user-facing security claims.
+
+Do not modify unrelated tools.
+
+STEP 8 — Execute mandatory quality gates
+
+Run separately:
+
+npm test
+npm run lint
+npx next typegen
+npx tsc --noEmit
+npm run build
+git diff --check
+npm audit
+npm audit --omit=dev
+npm run lint
+
+Then execute:
+
+node scripts/verify-g665-redaction-processor.mjs
+
+Capture actual exit codes.
+
+Required:
+- At least 584 passing Vitest tests.
+- Zero failed tests.
+- Zero ESLint errors and warnings.
+- Zero TypeScript errors.
+- Successful production build.
+- Zero known dependency vulnerabilities.
+- Eight positive browser scenarios accepted.
+- Five browser negative controls rejected.
+- 49 registered tools preserved.
+- 10 batch integrations preserved.
+
+Do not reuse historical results as fresh evidence.
+
+STEP 9 — Correct security documentation
+
+Create:
+
+docs/audits/PHASE_G_66_5_2B_5C_POSITIVE_BROWSER_VERIFICATION_REPORT.md
+
+Correct any previous unsupported claims
+of complete redaction security.
+
+Document:
+- Actual fixture coordinate mismatch.
+- Root cause and implemented fix.
+- All eight positive scenario results.
+- All five browser negative control results.
+- Exact measured pixel counts.
+- Actual Chrome version.
+- Reproduction command.
+- Quality gate exit codes.
+
+Use evidence-supported security statuses:
+
+STRUCTURAL_SECURITY:
+FULL_REGION_PIXEL_INSPECTOR:
+POSITIVE_BROWSER_VERIFICATION:
+NEGATIVE_CONTROL_UNIT_VERIFICATION:
+NEGATIVE_CONTROL_BROWSER_VERIFICATION:
+ROTATION_SECURITY:
+CROPBOX_SECURITY:
+UI_END_TO_END_SECURITY: NOT_VERIFIED
+OVERALL_REDACTION_SECURITY: PARTIALLY_VERIFIED
+
+Even if all processor scenarios pass,
+production UI coordinate mapping remains
+unverified until actual UI end-to-end testing.
+
+Do not claim universal irreversible security.
+
+STEP 10 — Selective commit and push
+
+Review the complete diff.
+
+Preserve unrelated owner files.
+
+Selectively stage verified source fixes,
+maintained harness changes, regression tests
+and audit documentation.
+
+Do not use git add .
+
+Do not commit generated bundles, copied
+third-party assets or temporary PDF files.
+
+Commit:
+
+test: complete positive and negative redaction browser verification
+
+Push exclusively:
+
+git push origin rebrand/kagojkit
+
+Verify:
+
+git rev-parse HEAD
+git ls-remote origin refs/heads/rebrand/kagojkit
+git status --short
+
+Confirm local and remote SHAs match.
+
+STEP 11 — Return actual execution results
+
+G66_5_2B_5C_STATUS:
+FIXTURE_COORDINATE_ROOT_CAUSE:
+FIXTURE_COORDINATE_FIX:
+CHROME_VERSION:
+R01:
+R02:
+R03:
+R04:
+C01:
+C02:
+C03:
+C04:
+POSITIVE_SCENARIOS_EXECUTED:
+POSITIVE_SCENARIOS_ACCEPTED:
+POSITIVE_SCENARIOS_REJECTED:
+TOTAL_PIXELS_INSPECTED:
+ORIGINAL_SENSITIVE_PIXELS:
+REMAINING_SENSITIVE_PIXELS:
+REDACTION_COVERAGE:
+GREEN_MARKER_PRESERVATION:
+BLUE_MARKER_PRESERVATION:
+N01_UNREDACTED:
+N02_UNDERSIZED:
+N03_DISPLACED:
+N04_PARTIAL_COVERAGE:
+N05_MISSING_REFERENCE:
+NEGATIVE_CONTROL_UNIT_RESULTS:
+NEGATIVE_CONTROL_BROWSER_RESULTS:
+SHARED_INSPECTOR_IMPLEMENTATION:
+BROWSER_HARNESS_EXIT_CODE:
+STRUCTURAL_SECURITY:
+FULL_SENSITIVE_REGION_PIXEL_SECURITY:
+ROTATION_SECURITY:
+CROPBOX_SECURITY:
+UI_END_TO_END_SECURITY:
+OVERALL_REDACTION_SECURITY:
+NEW_VITEST_TESTS:
+VITEST_PASSED:
+VITEST_FAILED:
+ESLINT_ERRORS:
+ESLINT_WARNINGS:
+POST_BUILD_LINT:
+NEXT_TYPEGEN:
+TYPESCRIPT:
+PRODUCTION_BUILD:
+NPM_AUDIT:
+PRODUCTION_AUDIT:
+GIT_DIFF_CHECK:
+TOOLS_TOTAL:
+BATCH_INTEGRATED_TOOLS:
+FILES_COMMITTED:
+FINAL_COMMIT_SHA:
+REMOTE_HEAD_SHA:
+REMOTE_SYNC:
+REMAINING_TASKS:
+G66_5_2B_6_READINESS:
+
+HARD ISOLATION:
+
+Never touch master or origin/master.
+Never modify PDFNova production.
+Never force-push.
+Never delete unrelated owner files.
+Never modify prompt1.txt.
+Never weaken privacy or CSP.
+Never promote previews to production.
+Never fabricate execution evidence.
+
+EXECUTION PRIORITY:
+
+First fix R01 fixture coordinates.
+Then establish one accepted real browser output.
+Then execute the remaining seven positive cases.
+Then execute five browser negative controls.
+Then run quality gates, document, commit and push.
+
+Do not attempt production UI pointer automation
+in this session.
+
+Do not return another report-only result.
+
+A working rejection mechanism is not sufficient.
+The positive redaction outputs must also pass.
+
+START ACTUAL EXECUTION NOW.
