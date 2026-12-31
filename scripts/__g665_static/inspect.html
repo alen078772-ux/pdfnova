@@ -1,0 +1,309 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>G66.5 Pixel Inspector — Full Region</title>
+</head>
+<body>
+<pre id="out">LOADING</pre>
+<script type="module">
+import * as pdfjsLib from "./pdf.mjs";
+
+const out = document.getElementById("out");
+const params = new URLSearchParams(location.search);
+const origUrl = params.get("orig");   // original fixture PDF URL
+const pdfUrl = params.get("cand") || params.get("pdf"); // candidate/exported PDF URL
+const fill = params.get("fill") || "black";
+const fillTol = Number(params.get("fillTol") || "24");
+const markerTol = Number(params.get("markerTol") || "40");
+const imageTol = Number(params.get("imageTol") || "40");
+const maxOutsidePct = Number(params.get("maxOutsidePct") || "0.5");
+const borderInset = Number(params.get("inset") || "2");
+const requireGreen = params.get("requireGreen") !== "0";
+const requireBlue = params.get("requireBlue") !== "0";
+
+// The region that was actually redacted, supplied as "x,y,w,h" normalized.
+const redactStr = params.get("redact") || "0.20,0.83,0.30,0.06";
+const parseRect = (s) => { const [x,y,w,h] = s.split(",").map(Number); return { xNorm:x, yNorm:y, widthNorm:w, heightNorm:h }; };
+
+const REDACT_REGION = parseRect(redactStr);
+
+const EXPECTED_FILL = fill === "white" ? { r: 255, g: 255, b: 255 } : { r: 0, g: 0, b: 0 };
+
+const log = (m) => { out.textContent += m + "\n"; console.log(m); };
+const finish = (status, detail) => { out.textContent = JSON.stringify({ status, detail }); };
+
+function normToPixelRect(region, width, height) {
+  const x1 = Math.max(0, Math.floor(region.xNorm * width));
+  const y1 = Math.max(0, Math.floor(region.yNorm * height));
+  const x2 = Math.min(width, Math.ceil((region.xNorm + region.widthNorm) * width));
+  const y2 = Math.min(height, Math.ceil((region.yNorm + region.heightNorm) * height));
+  return { x: x1, y: y1, width: Math.max(1, x2 - x1), height: Math.max(1, y2 - y1) };
+}
+
+function regionCheck(img, xNorm, yNorm, wNorm, hNorm, expect, tol) {
+  const W = img.width; const H = img.height;
+  const x1 = Math.floor(xNorm * W); const y1 = Math.floor(yNorm * H);
+  const x2 = Math.ceil((xNorm + wNorm) * W); const y2 = Math.ceil((yNorm + hNorm) * H);
+  let bad = 0; let total = 0;
+  for (let y = y1; y < y2; y++) {
+    for (let x = x1; x < x2; x++) {
+      total += 1;
+      const i = (y * W + x) * 4;
+      const p = [img.data[i], img.data[i+1], img.data[i+2]];
+      if (Math.abs(p[0]-expect[0]) > tol || Math.abs(p[1]-expect[1]) > tol || Math.abs(p[2]-expect[2]) > tol) bad += 1;
+    }
+  }
+  return { label: `${expect.r},${expect.g},${expect.b}`, total, matching: total - bad, mismatching: bad, pct: total === 0 ? 0 : Math.round(((total-bad)/total)*10000)/100 };
+}
+
+function countFillInRect(img, x1, y1, x2, y2, expected, tol) {
+  let matching = 0; let total = 0;
+  for (let y = y1; y < y2; y++) {
+    for (let x = x1; x < x2; x++) {
+      total += 1;
+      const i = (y * img.width + x) * 4;
+      if (Math.abs(img.data[i]-expected.r) <= tol &&
+          Math.abs(img.data[i+1]-expected.g) <= tol &&
+          Math.abs(img.data[i+2]-expected.b) <= tol) matching++;
+    }
+  }
+  return { total, matching };
+}
+
+function countSensitiveImagePixels(img, region) {
+  const W = img.width; const H = img.height;
+  const r = normToPixelRect(region, W, H);
+  let count = 0;
+  for (let y = r.y; y < r.y + r.height; y++) {
+    for (let x = r.x; x < r.x + r.width; x++) {
+      const i = (y * W + x) * 4;
+      if (img.data[i] > 120 && img.data[i] > img.data[i+1] + 60 && img.data[i] > img.data[i+2] + 60) count += 1;
+    }
+  }
+  return count;
+}
+
+function countDarkPixels(img, region, threshold = 110) {
+  const W = img.width; const H = img.height;
+  const r = normToPixelRect(region, W, H);
+  let count = 0;
+  for (let y = r.y; y < r.y + r.height; y++) {
+    for (let x = r.x; x < r.x + r.width; x++) {
+      const i = (y * W + x) * 4;
+      if (img.data[i] < threshold && img.data[i+1] < threshold && img.data[i+2] < threshold) count += 1;
+    }
+  }
+  return count;
+}
+
+function countMarkerPixels(img, region, rPred, gPred, bPred) {
+  // Count pixels matching a marker predicate OUTSIDE the redacted region.
+  const W = img.width; const H = img.height;
+  const rr = normToPixelRect(region, W, H);
+  let count = 0;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (x >= rr.x && x < rr.x + rr.width && y >= rr.y && y < rr.y + rr.height) continue;
+      const i = (y * W + x) * 4;
+      const r = img.data[i], g = img.data[i+1], b = img.data[i+2];
+      if (rPred(r,g,b) && gPred(r,g,b) && bPred(r,g,b)) count += 1;
+    }
+  }
+  return count;
+}
+
+function isGreen(r,g,b) { return g > 80 && g > r + 40 && g > b + 40; }
+function isBlue(r,g,b)  { return b > 120 && b > r + 60 && b > g + 60; }
+  const W = img.width; const H = img.height;
+  const r = normToPixelRect(region, W, H);
+  let count = 0;
+  for (let y = r.y; y < r.y + r.height; y++) {
+    for (let x = r.x; x < r.x + r.width; x++) {
+      const i = (y * W + x) * 4;
+      if (img.data[i] < threshold && img.data[i+1] < threshold && img.data[i+2] < threshold) count += 1;
+    }
+  }
+  return count;
+}
+
+function countChangesOutsideRegion(original, exported, region, tol) {
+  const W = Math.min(original.width, exported.width);
+  const H = Math.min(original.height, exported.height);
+  const rr = normToPixelRect(region, W, H);
+  let changes = 0;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (x >= rr.x && x < rr.x + rr.width && y >= rr.y && y < rr.y + rr.height) continue;
+      const i = (y * W + x) * 4;
+      if (Math.abs(original.data[i]-exported.data[i]) > tol ||
+          Math.abs(original.data[i+1]-exported.data[i+1]) > tol ||
+          Math.abs(original.data[i+2]-exported.data[i+2]) > tol) changes += 1;
+    }
+  }
+  return changes;
+}
+
+function darkFractionInRegion(img, region) {
+  const W = img.width; const H = img.height;
+  const rr = normToPixelRect(region, W, H);
+  let dark = 0; let total = 0;
+  for (let y = rr.y; y < rr.y + rr.height; y++) {
+    for (let x = rr.x; x < rr.x + rr.width; x++) {
+      total += 1;
+      const i = (y * W + x) * 4;
+      if (img.data[i] < 140 && img.data[i+1] < 140 && img.data[i+2] < 140) dark += 1;
+    }
+  }
+  return total === 0 ? 0 : dark / total;
+}
+
+function countFillOutsideRegion(img, region, expected, tol) {
+  const W = img.width; const H = img.height;
+  const rr = normToPixelRect(region, W, H);
+  let outside = 0;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (x >= rr.x && x < rr.x + rr.width && y >= rr.y && y < rr.y + rr.height) continue;
+      const i = (y * W + x) * 4;
+      if (Math.abs(img.data[i]-expected.r) <= tol &&
+          Math.abs(img.data[i+1]-expected.g) <= tol &&
+          Math.abs(img.data[i+2]-expected.b) <= tol) outside += 1;
+    }
+  }
+  return outside;
+}
+
+(async () => {
+  try {
+    if (!pdfUrl) { finish("error", "no pdf param"); return; }
+
+    const res = await fetch(pdfUrl);
+    if (!res.ok) { finish("error", `candidate fetch ${res.status}`); return; }
+    const candBytes = await res.arrayBuffer();
+
+    let origBytes = null;
+    if (origUrl) {
+      const or = await fetch(origUrl);
+      if (!or.ok) { finish("error", `original fetch ${or.status}`); return; }
+      origBytes = await or.arrayBuffer();
+    }
+
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "./pdf.worker.min.mjs";
+
+    const renderSnapshot = async (bytes) => {
+      const loadingTask = pdfjsLib.getDocument({ data: bytes });
+      const doc = await loadingTask.promise;
+      const page = await doc.getPage(1);
+      const viewport = page.getViewport({ scale: 2.0 });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      page.cleanup();
+      await doc.cleanup();
+      await loadingTask.destroy();
+      return { width: canvas.width, height: canvas.height, data: imgData.data };
+    };
+
+    const exported = await renderSnapshot(candBytes);
+    const original = origBytes ? await renderSnapshot(origBytes) : exported;
+
+    if (original.width !== exported.width || original.height !== exported.height) {
+      finish("error", "original and candidate page dimensions differ");
+      return;
+    }
+
+    const W = exported.width; const H = exported.height;
+    const expectedFill = EXPECTED_FILL;
+
+    // Interior fill sampling (inset to avoid 1px raster edge antialiasing).
+    const r = normToPixelRect(REDACT_REGION, W, H);
+    const fillCount = countFillInRect(exported, r.x + borderInset, r.y + borderInset, r.x + r.width - borderInset, r.y + r.height - borderInset, expectedFill, fillTol);
+    const regionTotal = Math.max(1, r.width * r.height);
+    const coverage = Math.round((fillCount.matching / regionTotal) * 10000) / 100;
+
+    const remainingSensitiveImage = countSensitiveImagePixels(exported, REDACT_REGION);
+    const remainingDark = countDarkPixels(exported, REDACT_REGION, 110);
+    const remainingSensitive = Math.max(remainingSensitiveImage, remainingDark);
+
+    // Original sensitivity proof: original must have content in the redact region.
+    const originalSensitiveImage = origBytes ? countSensitiveImagePixels(original, REDACT_REGION) : remainingSensitive;
+    const originalDark = origBytes ? countDarkPixels(original, REDACT_REGION, 110) : remainingSensitive;
+    const originalSensitive = Math.max(originalSensitiveImage, originalDark);
+
+    // Reference markers detected anywhere OUTSIDE the redaction region (rotation-agnostic).
+    const greenCount = requireGreen ? countMarkerPixels(exported, REDACT_REGION, isGreen, (r,g,b)=>true, (r,g,b)=>true) : -1;
+    const blueCount  = requireBlue  ? countMarkerPixels(exported, REDACT_REGION, (r,g,b)=>true, (r,g,b)=>true, isBlue) : -1;
+    const greenMissing = requireGreen && greenCount === 0;
+    const blueMissing = requireBlue && blueCount === 0;
+
+    const outsideChanges = origBytes ? countChangesOutsideRegion(original, exported, REDACT_REGION, fillTol) : 0;
+    const outsidePct = Math.round(((outsideChanges / (W * H)) * 100) * 100) / 100;
+
+    const fillInterior = fillCount.mismatching === 0;
+    const failures = [];
+
+    if (origBytes && originalSensitive < 200) failures.push("ORIGINAL_SENSITIVE_MISSING");
+
+    if (!fillInterior) {
+      if (fillCount.matching === 0) {
+        if (countFillOutsideRegion(exported, REDACT_REGION, expectedFill, fillTol) > 0) failures.push("REGION_DISPLACED");
+        else {
+          const darkFrac = darkFractionInRegion(exported, REDACT_REGION);
+          failures.push(darkFrac > 0.5 ? "PARTIAL_TRANSPARENCY" : "SENSITIVE_CONTENT_NOT_REDACTED");
+        }
+      } else {
+        failures.push("INSUFFICIENT_COVERAGE");
+      }
+    }
+    if (remainingSensitive > 0) failures.push("EXPOSED_SENSITIVE_CONTENT");
+    if (greenMissing || blueMissing) failures.push("MISSING_REFERENCE_MARKER");
+    if (outsidePct > maxOutsidePct) failures.push("UNEXPECTED_DISPLACEMENT");
+
+    let primaryReason = null;
+    if (failures.length > 0) {
+      if (failures.includes("MISSING_REFERENCE_MARKER") && fillInterior) primaryReason = "MISSING_REFERENCE_MARKER";
+      else if (failures.includes("REGION_DISPLACED")) primaryReason = "REGION_DISPLACED";
+      else if (failures.includes("PARTIAL_TRANSPARENCY")) primaryReason = "PARTIAL_TRANSPARENCY";
+      else if (failures.includes("SENSITIVE_CONTENT_NOT_REDACTED")) primaryReason = "SENSITIVE_CONTENT_NOT_REDACTED";
+      else primaryReason = failures[0];
+    }
+
+    const result = {
+      url: pdfUrl,
+      pageW: W, pageH: H,
+      originalSensitivePixels: originalSensitive,
+      totalRegionPixelsInspected: fillCount.total + g.total + b.total,
+      remainingSensitivePixels: remainingSensitive,
+      redactionCoveragePercent: coverage,
+      unexpectedNonRedactedChanges: outsideChanges,
+      outsideChangesPercent: outsidePct,
+      fillCoveragePercent: coverage,
+      fillInterior, remainingSensitive,
+      greenCheck: { label: "green-marker-outside-region", pixels: greenCount },
+      blueCheck: { label: "blue-marker-outside-region", pixels: blueCount },
+      checks: failures.map((f) => ({ id: f, label: f, passed: false })),
+      failedAssertions: failures.length,
+      primaryReason,
+      ok: failures.length === 0,
+    };
+
+    log(`original sensitive image pixels: ${originalSensitive}`);
+    log(`redaction coverage: ${coverage}% (interior fill match ${fillCount.matching}/${regionTotal})`);
+    log(`remaining sensitive pixels inside region: ${remainingSensitive}`);
+    log(`green marker match: ${g.pct}% (${g.matching}/${g.total})`);
+    log(`blue marker match: ${b.pct}% (${b.matching}/${b.total})`);
+    log(`outside redaction changes: ${outsideChanges} (${outsidePct}%)`);
+    log(`ok=${result.ok} failedAssertions=${result.failedAssertions} primaryReason=${result.primaryReason}`);
+
+    finish(result.ok ? "ok" : "rejected", result);
+  } catch (e) {
+    finish("error", String(e));
+  }
+})();
+</script>
+</body>
+</html>
