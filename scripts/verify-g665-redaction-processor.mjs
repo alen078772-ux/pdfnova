@@ -84,7 +84,7 @@ async function main() {
 
   const fixtures = JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, "manifest.json"), "utf8"));
 
-  const scenarios = [
+  const positiveScenarios = [
     { id: "R01", fixture: "base", rotation: 0, cropbox: false, sensitiveText: "SECRET-ALPHA-9928", region: "0.20,0.16,0.30,0.17", preserve: "0.60,0.85,0.20,0.04" },
     { id: "R02", fixture: "rot90", rotation: 90, cropbox: false, sensitiveText: "SECRET-ROT-90-3312", region: "0.15,0.22,0.25,0.17", preserve: "0.65,0.78,0.20,0.04" },
     { id: "R03", fixture: "rot180", rotation: 180, cropbox: false, sensitiveText: "SECRET-ROT-180-5533", region: "0.19,0.22,0.28,0.17", preserve: "0.60,0.85,0.20,0.04" },
@@ -93,12 +93,17 @@ async function main() {
     { id: "C02", fixture: "cropbox-rot90", rotation: 90, cropbox: true, sensitiveText: "SECRET-CROPBOX-90-2211", region: "0.20,0.83,0.30,0.06", preserve: "0.60,0.87,0.18,0.04" },
     { id: "C03", fixture: "cropbox-rot180", rotation: 180, cropbox: true, sensitiveText: "SECRET-CROPBOX-180-4433", region: "0.20,0.83,0.30,0.06", preserve: "0.60,0.87,0.18,0.04" },
     { id: "C04", fixture: "cropbox-rot270", rotation: 270, cropbox: true, sensitiveText: "SECRET-CROPBOX-270-6655", region: "0.20,0.83,0.30,0.06", preserve: "0.60,0.87,0.18,0.04" },
-    { id: "N01", fixture: "base", rotation: 0, cropbox: false, sensitiveText: "SECRET-N01-NO-REDACT", region: "0.00,0.00,0.00,0.00", preserve: "0.60,0.85,0.20,0.04" },
-    { id: "N02", fixture: "base", rotation: 0, cropbox: false, sensitiveText: "SECRET-N02-OUTSIDE", region: "0.90,0.90,0.10,0.10", preserve: "0.60,0.85,0.20,0.04" },
-    { id: "N03", fixture: "base", rotation: 0, cropbox: false, sensitiveText: "SECRET-N03-NO-TEXT", region: "0.20,0.16,0.30,0.17", preserve: "0.60,0.85,0.20,0.04" },
-    { id: "N04", fixture: "base", rotation: 0, cropbox: false, sensitiveText: "SECRET-N04-OVERLAP", region: "0.10,0.10,0.25,0.25", preserve: "0.60,0.85,0.20,0.04" },
-    { id: "N05", fixture: "base", rotation: 0, cropbox: false, sensitiveText: "SECRET-N05-WRONGFILL", region: "0.20,0.16,0.30,0.17", preserve: "0.60,0.85,0.20,0.04" },
   ];
+
+  const negativeScenarios = [
+    { id: "N01", fixture: "base", isNegative: true, type: "unredacted", inspectRegion: "0.20,0.16,0.30,0.17", preserve: "0.60,0.85,0.20,0.04", expectedReason: "SENSITIVE_CONTENT_NOT_REDACTED" },
+    { id: "N02", fixture: "base", isNegative: true, type: "undersized", applyRegion: "0.20,0.16,0.05,0.05", inspectRegion: "0.20,0.16,0.30,0.17", preserve: "0.60,0.85,0.20,0.04", expectedReason: "INSUFFICIENT_COVERAGE" },
+    { id: "N03", fixture: "base", isNegative: true, type: "displaced", applyRegion: "0.60,0.16,0.30,0.17", inspectRegion: "0.20,0.16,0.30,0.17", preserve: "0.60,0.85,0.20,0.04", expectedReason: "REGION_DISPLACED" },
+    { id: "N04", fixture: "base", isNegative: true, type: "white_fill", applyRegion: "0.20,0.16,0.30,0.17", applyFill: "white", inspectRegion: "0.20,0.16,0.30,0.17", preserve: "0.60,0.85,0.20,0.04", expectedReason: "INSUFFICIENT_COVERAGE" },
+    { id: "N05", fixture: "base", isNegative: true, type: "missing_ref", applyRegion: "0.20,0.16,0.70,0.80", inspectRegion: "0.20,0.16,0.70,0.80", preserve: "0.60,0.85,0.20,0.04", expectedReason: "MISSING_REFERENCE_MARKER", requireMarker: true },
+  ];
+
+  const scenarios = [...positiveScenarios, ...negativeScenarios];
 
   const browser = await chromium.launch({ executablePath: CHROME_PATH, headless: true, args: ["--disable-gpu", "--no-sandbox"] });
   const allResults = [];
@@ -117,34 +122,96 @@ async function main() {
       const fixtureBytes = fs.readFileSync(fixturePath);
       const fixtureB64 = Buffer.from(fixtureBytes).toString("base64");
 
-      const [x, y, w, h] = sc.region.split(",").map(Number);
-      const regionObj = { id: "r1", pageIndex: 0, xNorm: x, yNorm: y, widthNorm: w, heightNorm: h, fill: "black" };
+      let outBytes;
+      let inspectRegionStr;
+      let origQuery = "";
+      if (sc.isNegative && sc.type === "unredacted") {
+        outBytes = fixtureBytes;
+        origQuery = `&orig=${encodeURIComponent("/" + path.basename(fixturePath))}`;
+        inspectRegionStr = sc.inspectRegion;
+      } else if (sc.isNegative && sc.type === "undersized") {
+        const regStr = sc.applyRegion;
+        const [x, y, w, h] = regStr.split(",").map(Number);
+        const regionObj = { id: "r1", pageIndex: 0, xNorm: x, yNorm: y, widthNorm: w, heightNorm: h, fill: "black" };
+        const outputB64 = await page.evaluate(async ({ b64, region }) => {
+          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+          const result = await window.g665.redactPdfBytes(new Uint8Array(bytes), "fixture.pdf", { regions: [region], renderScale: 2.0 });
+          return Array.from(new Uint8Array(await result.blob.arrayBuffer()));
+        }, { b64: fixtureB64, region: regionObj });
+        outBytes = Buffer.from(outputB64);
+        origQuery = `&orig=${encodeURIComponent("/" + path.basename(fixturePath))}`;
+        inspectRegionStr = sc.inspectRegion;
+      } else if (sc.isNegative && sc.type === "displaced") {
+        const regStr = sc.applyRegion;
+        const [x, y, w, h] = regStr.split(",").map(Number);
+        const regionObj = { id: "r1", pageIndex: 0, xNorm: x, yNorm: y, widthNorm: w, heightNorm: h, fill: "black" };
+        const outputB64 = await page.evaluate(async ({ b64, region }) => {
+          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+          const result = await window.g665.redactPdfBytes(new Uint8Array(bytes), "fixture.pdf", { regions: [region], renderScale: 2.0 });
+          return Array.from(new Uint8Array(await result.blob.arrayBuffer()));
+        }, { b64: fixtureB64, region: regionObj });
+        outBytes = Buffer.from(outputB64);
+        origQuery = `&orig=${encodeURIComponent("/" + path.basename(fixturePath))}`;
+        inspectRegionStr = sc.inspectRegion;
+      } else if (sc.isNegative && sc.type === "white_fill") {
+        const regStr = sc.applyRegion;
+        const [x, y, w, h] = regStr.split(",").map(Number);
+        const regionObj = { id: "r1", pageIndex: 0, xNorm: x, yNorm: y, widthNorm: w, heightNorm: h, fill: "white" };
+        const outputB64 = await page.evaluate(async ({ b64, region }) => {
+          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+          const result = await window.g665.redactPdfBytes(new Uint8Array(bytes), "fixture.pdf", { regions: [region], renderScale: 2.0 });
+          return Array.from(new Uint8Array(await result.blob.arrayBuffer()));
+        }, { b64: fixtureB64, region: regionObj });
+        outBytes = Buffer.from(outputB64);
+        origQuery = `&orig=${encodeURIComponent("/" + path.basename(fixturePath))}`;
+        inspectRegionStr = sc.inspectRegion;
+      } else if (sc.isNegative && sc.type === "missing_ref") {
+        const regStr = sc.applyRegion;
+        const [x, y, w, h] = regStr.split(",").map(Number);
+        const regionObj = { id: "r1", pageIndex: 0, xNorm: x, yNorm: y, widthNorm: w, heightNorm: h, fill: "black" };
+        const outputB64 = await page.evaluate(async ({ b64, region }) => {
+          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+          const result = await window.g665.redactPdfBytes(new Uint8Array(bytes), "fixture.pdf", { regions: [region], renderScale: 2.0 });
+          return Array.from(new Uint8Array(await result.blob.arrayBuffer()));
+        }, { b64: fixtureB64, region: regionObj });
+        outBytes = Buffer.from(outputB64);
+        origQuery = `&orig=${encodeURIComponent("/" + path.basename(fixturePath))}`;
+        inspectRegionStr = sc.inspectRegion;
+      } else {
+        const regStr = sc.region;
+        const [x, y, w, h] = regStr.split(",").map(Number);
+        const regionObj = { id: "r1", pageIndex: 0, xNorm: x, yNorm: y, widthNorm: w, heightNorm: h, fill: "black" };
 
-      const outputB64 = await page.evaluate(async ({ b64, region }) => {
-        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-        const result = await window.g665.redactPdfBytes(new Uint8Array(bytes), "fixture.pdf", { regions: [region], renderScale: 2.0 });
-        if (!(result.blob instanceof Blob)) {
-          throw new Error("Expected a PDF Blob");
-        }
-        const outBytes = new Uint8Array(await result.blob.arrayBuffer());
-        if (outBytes.byteLength === 0) {
-          throw new Error("Redaction returned an empty PDF");
-        }
-        return Array.from(outBytes);
-      }, { b64: fixtureB64, region: regionObj });
+        const outputB64 = await page.evaluate(async ({ b64, region }) => {
+          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+          const result = await window.g665.redactPdfBytes(new Uint8Array(bytes), "fixture.pdf", { regions: [region], renderScale: 2.0 });
+          if (!(result.blob instanceof Blob)) {
+            throw new Error("Expected a PDF Blob");
+          }
+          const outBytes = new Uint8Array(await result.blob.arrayBuffer());
+          if (outBytes.byteLength === 0) {
+            throw new Error("Redaction returned an empty PDF");
+          }
+          return Array.from(outBytes);
+        }, { b64: fixtureB64, region: regionObj });
 
-      const outBytes = Buffer.from(outputB64);
+        outBytes = Buffer.from(outputB64);
+        inspectRegionStr = sc.region;
+      }
+
       const outPath = path.join(DOWNLOAD_DIR, `${sc.id}-exported.pdf`);
       fs.writeFileSync(outPath, outBytes);
 
       const checks = [];
       checks.push({ name: "exported reopens (%PDF-)", passed: outBytes.slice(0, 5).toString("ascii") === "%PDF-" });
-      if (sc.sensitiveText) {
+      if (!sc.isNegative && sc.sensitiveText) {
         const raw = outBytes.toString("latin1");
         checks.push({ name: "sensitive text absent", passed: !raw.includes(sc.sensitiveText) });
       }
 
-      const inspectUrl = `${STATIC_URL}/inspect.html?pdf=${encodeURIComponent("/" + path.basename(outPath))}&redact=${sc.region}&preserve=${sc.preserve}&fill=black&requireBlue=0`;
+      const reqGreen = (sc.requireMarker ? "1" : "0");
+      const reqBlue  = (sc.requireMarker ? "1" : "0");
+      const inspectUrl = `${STATIC_URL}/inspect.html?pdf=${encodeURIComponent("/" + path.basename(outPath))}&redact=${inspectRegionStr}&preserveGreen=${sc.preserve}&preserveBlue=${sc.preserve}&fill=black&requireGreen=${reqGreen}&requireBlue=${reqBlue}${origQuery}`;
       await page.goto(inspectUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
       await page.waitForFunction(() => {
         const el = document.getElementById("out");
@@ -169,10 +236,17 @@ async function main() {
       result.pixels = pixelResult;
       result.pdfObjects = checks;
       const structuralOk = checks.every((c) => c.passed);
-      const pixelOk = pixelResult.status === "ok";
-      result.passed = structuralOk && pixelOk;
-      if (!structuralOk) result.error = checks.filter((c) => !c.passed).map((c) => c.name).join("; ");
-      if (!pixelOk) result.error = (result.error ? result.error + "; " : "") + (pixelResult.detail || "");
+
+      if (sc.isNegative) {
+        const rejected = pixelResult.status === "rejected";
+        result.passed = rejected;
+        result.error = rejected ? null : `Expected negative control to be rejected, but got status ${pixelResult.status}`;
+      } else {
+        const pixelOk = pixelResult.status === "ok";
+        result.passed = structuralOk && pixelOk;
+        if (!structuralOk) result.error = checks.filter((c) => !c.passed).map((c) => c.name).join("; ");
+        if (!pixelOk) result.error = (result.error ? result.error + "; " : "") + JSON.stringify(pixelResult.detail || pixelResult);
+      }
 
       await page.close();
     } catch (err) {
