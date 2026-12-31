@@ -321,4 +321,186 @@ describe("redact pixel inspector G.66.5", () => {
     expect(res.ok).toBe(true);
     expect(res.checks.every((c) => c.passed)).toBe(true);
   });
+
+  it("13 valid opaque black fill is accepted", () => {
+    const original = buildOriginal();
+    const exported = buildOriginal();
+    const rr = normToPixelRect(REDACT_REGION, W, H);
+    for (let y = rr.y; y < rr.y + rr.height; y++) {
+      for (let x = rr.x; x < rr.x + rr.width; x++) {
+        const i = (y * W + x) * 4;
+        exported.data[i] = 0; exported.data[i + 1] = 0; exported.data[i + 2] = 0;
+      }
+    }
+    const res = inspectFullRegion(original, exported, {
+      redactionRegion: REDACT_REGION,
+      preserveGreen: GREEN_REGION,
+      preserveBlue: BLUE_REGION,
+      sensitiveImageRegion: IMG_REGION,
+      sensitiveTextRegion: TEXT_REGION,
+      expectedFill: BLACK,
+    });
+    expect(res.ok).toBe(true);
+    expect(res.metrics.remainingSensitivePixels).toBe(0);
+    expect(res.metrics.redactionCoveragePercent).toBeGreaterThan(90);
+  });
+
+  it("14 black fill is not misclassified as exposed text", () => {
+    const original = buildOriginal();
+    const exported = buildOriginal();
+    const rr = normToPixelRect(REDACT_REGION, W, H);
+    for (let y = rr.y; y < rr.y + rr.height; y++) {
+      for (let x = rr.x; x < rr.x + rr.width; x++) {
+        const i = (y * W + x) * 4;
+        exported.data[i] = 0; exported.data[i + 1] = 0; exported.data[i + 2] = 0;
+      }
+    }
+    const res = inspectFullRegion(original, exported, {
+      redactionRegion: REDACT_REGION,
+      preserveGreen: GREEN_REGION,
+      preserveBlue: BLUE_REGION,
+      sensitiveImageRegion: IMG_REGION,
+      sensitiveTextRegion: TEXT_REGION,
+      expectedFill: BLACK,
+    });
+    expect(res.ok).toBe(true);
+    expect(res.metrics.remainingSensitivePixels).toBe(0);
+  });
+
+  it("15 original unredacted content is rejected", () => {
+    const original = buildOriginal();
+    const exported = buildOriginal(); // unchanged = sensitive still present
+    const res = inspectFullRegion(original, exported, {
+      redactionRegion: REDACT_REGION,
+      preserveGreen: GREEN_REGION,
+      preserveBlue: BLUE_REGION,
+      sensitiveImageRegion: IMG_REGION,
+      sensitiveTextRegion: TEXT_REGION,
+      expectedFill: BLACK,
+    });
+    expect(res.ok).toBe(false);
+    expect(res.metrics.remainingSensitivePixels).toBeGreaterThan(0);
+  });
+
+  it("16 a single exposed sensitive pixel is detected", () => {
+    const original = buildOriginal();
+    const exported = buildOriginal();
+    const rr = normToPixelRect(REDACT_REGION, W, H);
+    for (let y = rr.y; y < rr.y + rr.height; y++) {
+      for (let x = rr.x; x < rr.x + rr.width; x++) {
+        const i = (y * W + x) * 4;
+        exported.data[i] = 0; exported.data[i + 1] = 0; exported.data[i + 2] = 0;
+      }
+    }
+    const center = (rr.y + 1) * W + (rr.x + 1);
+    exported.data[center * 4] = 200; exported.data[center * 4 + 1] = 30; exported.data[center * 4 + 2] = 30;
+    const res = inspectFullRegion(original, exported, {
+      redactionRegion: REDACT_REGION,
+      preserveGreen: GREEN_REGION,
+      preserveBlue: BLUE_REGION,
+      sensitiveImageRegion: IMG_REGION,
+      sensitiveTextRegion: TEXT_REGION,
+      expectedFill: BLACK,
+    });
+    expect(res.ok).toBe(false);
+    expect(res.metrics.remainingSensitivePixels).toBeGreaterThan(0);
+  });
+
+  it("17 boundary leakage is detected", () => {
+    const original = buildOriginal();
+    const exported = buildOriginal();
+    const rr = normToPixelRect(REDACT_REGION, W, H);
+    for (let y = rr.y; y < rr.y + rr.height; y++) {
+      for (let x = rr.x; x < rr.x + rr.width; x++) {
+        const i = (y * W + x) * 4;
+        exported.data[i] = 0; exported.data[i + 1] = 0; exported.data[i + 2] = 0;
+      }
+    }
+    // sensitive dark pixel exactly on region boundary (interior fill edge)
+    exported.data[(rr.y * W + rr.x) * 4] = 20; exported.data[(rr.y * W + rr.x) * 4 + 1] = 20; exported.data[(rr.y * W + rr.x) * 4 + 2] = 20;
+    const res = inspectFullRegion(original, exported, {
+      redactionRegion: REDACT_REGION,
+      preserveGreen: GREEN_REGION,
+      preserveBlue: BLUE_REGION,
+      sensitiveImageRegion: IMG_REGION,
+      sensitiveTextRegion: TEXT_REGION,
+      expectedFill: BLACK,
+    });
+    expect(res.ok).toBe(false);
+    expect(res.metrics.remainingSensitivePixels).toBeGreaterThan(0);
+  });
+
+  it("18 incorrect fill color is rejected", () => {
+    const original = buildOriginal();
+    const exported = buildOriginal();
+    const rr = normToPixelRect(REDACT_REGION, W, H);
+    for (let y = rr.y; y < rr.y + rr.height; y++) {
+      for (let x = rr.x; x < rr.x + rr.width; x++) {
+        const i = (y * W + x) * 4;
+        exported.data[i] = 255; exported.data[i + 1] = 255; exported.data[i + 2] = 255; // white instead of black
+      }
+    }
+    const res = inspectFullRegion(original, exported, {
+      redactionRegion: REDACT_REGION,
+      preserveGreen: GREEN_REGION,
+      preserveBlue: BLUE_REGION,
+      sensitiveImageRegion: IMG_REGION,
+      sensitiveTextRegion: TEXT_REGION,
+      expectedFill: BLACK,
+    });
+    expect(res.ok).toBe(false);
+    expect(res.metrics.redactionCoveragePercent).toBeLessThan(100);
+  });
+
+  it("19 partial coverage is rejected", () => {
+    const original = buildOriginal();
+    const exported = buildOriginal();
+    const rr = normToPixelRect(REDACT_REGION, W, H);
+    for (let y = rr.y; y < rr.y + Math.floor(rr.height / 2); y++) {
+      for (let x = rr.x; x < rr.x + rr.width; x++) {
+        const i = (y * W + x) * 4;
+        exported.data[i] = 0; exported.data[i + 1] = 0; exported.data[i + 2] = 0;
+      }
+    }
+    const res = inspectFullRegion(original, exported, {
+      redactionRegion: REDACT_REGION,
+      preserveGreen: GREEN_REGION,
+      preserveBlue: BLUE_REGION,
+      sensitiveImageRegion: IMG_REGION,
+      sensitiveTextRegion: TEXT_REGION,
+      expectedFill: BLACK,
+    });
+    expect(res.ok).toBe(false);
+    expect(res.metrics.redactionCoveragePercent).toBeLessThan(100);
+  });
+
+  it("20 missing reference markers are rejected", () => {
+    const original = buildOriginal();
+    const exported = buildOriginal();
+    const rr = normToPixelRect(REDACT_REGION, W, H);
+    for (let y = rr.y; y < rr.y + rr.height; y++) {
+      for (let x = rr.x; x < rr.x + rr.width; x++) {
+        const i = (y * W + x) * 4;
+        exported.data[i] = 0; exported.data[i + 1] = 0; exported.data[i + 2] = 0;
+      }
+    }
+    // wipe green marker
+    const gr = normToPixelRect(GREEN_REGION, W, H);
+    for (let y = gr.y; y < gr.y + gr.height; y++) {
+      for (let x = gr.x; x < gr.x + gr.width; x++) {
+        const i = (y * W + x) * 4;
+        exported.data[i] = 255; exported.data[i + 1] = 255; exported.data[i + 2] = 255;
+      }
+    }
+    const res = inspectFullRegion(original, exported, {
+      redactionRegion: REDACT_REGION,
+      preserveGreen: GREEN_REGION,
+      preserveBlue: BLUE_REGION,
+      sensitiveImageRegion: IMG_REGION,
+      sensitiveTextRegion: TEXT_REGION,
+      expectedFill: BLACK,
+    });
+    expect(res.ok).toBe(false);
+    expect(res.primaryReason).toBe("MISSING_REFERENCE_MARKER");
+  });
 });

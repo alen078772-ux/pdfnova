@@ -192,8 +192,19 @@ function countFillOutsideRegion(img, region, expected, tol) {
     const coverage = Math.round((fillCount.matching / regionTotal) * 10000) / 100;
 
     const remainingSensitiveImage = countSensitiveImagePixels(exported, REDACT_REGION);
-    const remainingDark = 0; // disabled: dark count conflates black fill with sensitive content
-    const remainingSensitive = Math.max(remainingSensitiveImage, remainingDark);
+    // Fill-aware: dark pixels that are NOT the expected opaque fill count as
+    // exposed sensitive content. Valid black fill is not misclassified.
+    const rrDA = normToPixelRect(REDACT_REGION, W, H);
+    let remainingDark = 0;
+    for (let y = rrDA.y; y < rrDA.y + rrDA.height; y++) {
+      for (let x = rrDA.x; x < rrDA.x + rrDA.width; x++) {
+        const i = (y * W + x) * 4;
+        const p = { r: exported.data[i], g: exported.data[i+1], b: exported.data[i+2] };
+        const isFill = Math.abs(p.r - EXPECTED_FILL.r) <= fillTol && Math.abs(p.g - EXPECTED_FILL.g) <= fillTol && Math.abs(p.b - EXPECTED_FILL.b) <= fillTol;
+        if (!isFill && p.r < 110 && p.g < 110 && p.b < 110) remainingDark += 1;
+      }
+    }
+    const remainingSensitive = remainingSensitiveImage + remainingDark;
 
     const originalSensitiveImage = origBytes ? countSensitiveImagePixels(original, REDACT_REGION) : remainingSensitive;
     const originalDark = origBytes ? countDarkPixels(original, REDACT_REGION, 110) : remainingSensitive;
