@@ -93,6 +93,11 @@ async function main() {
     { id: "C02", fixture: "cropbox-rot90", rotation: 90, cropbox: true, sensitiveText: "SECRET-CROPBOX-90-2211", region: "0.20,0.83,0.30,0.06", preserve: "0.60,0.87,0.18,0.04" },
     { id: "C03", fixture: "cropbox-rot180", rotation: 180, cropbox: true, sensitiveText: "SECRET-CROPBOX-180-4433", region: "0.20,0.83,0.30,0.06", preserve: "0.60,0.87,0.18,0.04" },
     { id: "C04", fixture: "cropbox-rot270", rotation: 270, cropbox: true, sensitiveText: "SECRET-CROPBOX-270-6655", region: "0.20,0.83,0.30,0.06", preserve: "0.60,0.87,0.18,0.04" },
+    { id: "N01", fixture: "base", rotation: 0, cropbox: false, sensitiveText: "SECRET-N01-NO-REDACT", region: "0.00,0.00,0.00,0.00", preserve: "0.60,0.85,0.20,0.04" },
+    { id: "N02", fixture: "base", rotation: 0, cropbox: false, sensitiveText: "SECRET-N02-OUTSIDE", region: "0.90,0.90,0.10,0.10", preserve: "0.60,0.85,0.20,0.04" },
+    { id: "N03", fixture: "base", rotation: 0, cropbox: false, sensitiveText: "SECRET-N03-NO-TEXT", region: "0.20,0.16,0.30,0.17", preserve: "0.60,0.85,0.20,0.04" },
+    { id: "N04", fixture: "base", rotation: 0, cropbox: false, sensitiveText: "SECRET-N04-OVERLAP", region: "0.10,0.10,0.25,0.25", preserve: "0.60,0.85,0.20,0.04" },
+    { id: "N05", fixture: "base", rotation: 0, cropbox: false, sensitiveText: "SECRET-N05-WRONGFILL", region: "0.20,0.16,0.30,0.17", preserve: "0.60,0.85,0.20,0.04" },
   ];
 
   const browser = await chromium.launch({ executablePath: CHROME_PATH, headless: true, args: ["--disable-gpu", "--no-sandbox"] });
